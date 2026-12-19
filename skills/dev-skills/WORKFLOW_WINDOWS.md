@@ -182,7 +182,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' *.csproj | head -1)"
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' ./*.csproj | head -1)"
           if [ -z "$version" ]; then
             echo "::error::No <Version> found in *.csproj. Refusing to publish."
             exit 1
