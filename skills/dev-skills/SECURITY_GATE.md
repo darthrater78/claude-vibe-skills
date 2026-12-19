@@ -54,7 +54,7 @@ current lockfile:
 | PHP | `composer audit` (reads `composer.lock`) |
 | Go | `govulncheck ./...` |
 | .NET | `dotnet list package --vulnerable --include-transitive` |
-| Java | `mvn org.owasp:dependency-check-maven:check` / `gradle dependencyCheckAnalyse` |
+| Java | `mvn org.owasp:dependency-check-maven:check` / `./gradlew dependencyCheckAnalyze` |
 | Any | `osv-scanner scan source .` |
 | Docker image | `trivy image --config trivy.yaml --ignorefile .trivyignore.yaml <image>` on the Gate 2 test image (the same config the workflows use, `WORKFLOW_DOCKER.md`) |
 
@@ -83,7 +83,9 @@ below it, with a security release in between (Node:
 `https://nodejs.org/dist/index.json` marks them `"security": true`; PHP and
 others: the release announcement), carries that release's worst severity:
 the same hard stop as a package advisory. Bump to the newest patch of the
-line.
+line. A runtime installed mid-session (nvm, pyenv, …) can stay off later
+calls' `PATH`: print its version in the same call as the evidence it backs,
+and restart anything this session started on the old one.
 
 Report dependency findings with the advisory ID, the package, the installed
 version, and the fixed version:
@@ -153,7 +155,7 @@ provenance, not a terminal state.
 `🔒 SECURITY` row:
 
 ```
-  workflows: audited 3 against skill 2.45.2 @ a1b2c3d — 0 open (lint-workflows, release, validate)
+  workflows: audited 3 against skill 2026.10.19 @ a1b2c3d — 0 open (lint-workflows, release, validate)
 ```
 
 The skill version is the running skill's `version:`, not the project's, and
@@ -385,10 +387,6 @@ Report quality findings separately from security:
 >    Fix: split into validate_input, transform_data, save_result
 > ✅ No deep nesting issues
 > ✅ No circular dependencies
-
-Quality issues don't hard-block the gate (they're not security vulnerabilities),
-but they must be surfaced and the user must acknowledge them. Fix what's
-reasonable within the current scope — flag the rest as known technical debt.
 
 #### Gate 3 combined output
 

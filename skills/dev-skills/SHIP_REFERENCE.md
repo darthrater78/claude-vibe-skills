@@ -29,8 +29,8 @@ reading an account of work they did not watch happen, and then running the tag
 themselves.
 
 > **Ready to ship:**
-> Branch: `release/v1.2.3` → `main` | PR: [url]
-> Tag: `v1.2.3` | Artifact: [path/size, or "none"]
+> Branch: `release/v2026.10.19` → `main` | PR: [url]
+> Tag: `v2026.10.19` | Artifact: [path/size, or "none"]
 > Type **"ship"** to confirm, or tell me what to adjust.
 
 **CI release detection — check before manual steps.** Look for a release
@@ -47,8 +47,8 @@ differ in what CI *builds*; they do not differ in the sequence of git operations
 that gets there:
 
 ```
-merge the PR → checkout the default branch → pull
-             → tag → push the tag → CI builds and publishes → verify
+merge the PR → confirm the merge SHA and its CI
+             → tag that SHA → push the tag → CI builds and publishes → verify
 ```
 
 Do not invent a platform-specific git flow. If a project's release seems to need
@@ -154,9 +154,7 @@ looks fine and is not:
    both modes. Present it, in one block, with the sync in front so the tag
    lands on the merged commit, **and the version declared in that commit
    checked before the tag is created** — chained with `&&` so a mismatch
-   stops the block before `git tag` runs. Use `exit` only inside the sourced
-   extractor logic, never bare in the chain itself — a bare `exit` closes the
-   user's interactive shell, not just the command:
+   stops the block before `git tag` runs.
 
    **Describe the step in words until both checks in step 2 have passed.**
    Handing over runnable commands before the merge is confirmed is exactly
@@ -178,17 +176,17 @@ looks fine and is not:
    project:
 
    ````
-   ### ▶️ RUN THIS — merge PR #<n> → tag v1.2.3 · in ~/<repo> · block 2 of 2
+   ### ▶️ RUN THIS — merge PR #<n> → tag v2026.10.19 · in ~/<repo> · block 2 of 2
    ```bash
-   # ════════ ▶️ START: merge → tag v1.2.3 ════════
+   # ════════ ▶️ START: merge → tag v2026.10.19 ════════
    n=<pr-number> && gh pr checks "$n" --watch --fail-fast \
      && gh pr merge "$n" --merge \
      && sha=$(gh pr view "$n" --json mergeCommit -q .mergeCommit.oid) && [ -n "$sha" ] \
-     && git fetch origin && [ "$(git show "$sha:VERSION")" = "1.2.3" ] && sleep 20 \
+     && git fetch origin && [ "$(git show "$sha:VERSION")" = "2026.10.19" ] && sleep 20 \
      && gh run watch "$(gh run list --commit "$sha" --workflow <ci-workflow>.yml --json databaseId -q '.[0].databaseId')" --exit-status \
-     && git tag v1.2.3 "$sha" && git push origin v1.2.3 \
+     && git tag v2026.10.19 "$sha" && git push origin v2026.10.19 \
      && git push origin --delete <branch> \
-     && echo "✅ DONE: v1.2.3 tagged" || echo "❌ STOPPED: scroll up for the error"
+     && echo "✅ DONE: v2026.10.19 tagged" || echo "❌ STOPPED: scroll up for the error"
    # ════════ ⏹️ END ════════
    ```
    ### ⏹️ END — nothing else to run
@@ -216,8 +214,8 @@ looks fine and is not:
 
    ```
    git fetch origin
-   git tag v1.2.3 <full merge-commit SHA from step 2>
-   git push origin v1.2.3
+   git tag v2026.10.19 <full merge-commit SHA from step 2>
+   git push origin v2026.10.19
    ```
 
    - **Safe without chaining.** If the fetch fails, the commit isn't local,
@@ -247,19 +245,19 @@ looks fine and is not:
    a stale local branch. Check both the tag and what it points at, and
    compare that SHA against the merge commit from step 2:
    ```
-   git ls-remote --tags origin v1.2.3   # the peeled ^{} line, or the tag line, is the commit
+   git ls-remote --tags origin v2026.10.19   # the peeled ^{} line, or the tag line, is the commit
    ```
    🚀 SHIP stays ⏳ until the tag is confirmed on the remote *and* its target
    commit matches the one confirmed merged in step 2 — not just that some
-   tag named `v1.2.3` exists.
+   tag named `v2026.10.19` exists.
 
-   **If the push instead reports `error: src refspec v1.2.3 does not match
+   **If the push instead reports `error: src refspec v2026.10.19 does not match
    any`, that is not a `403` and not a permissions problem.** It means `git tag
-   v1.2.3` never actually ran — or ran in a different directory than the one
+   v2026.10.19` never actually ran — or ran in a different directory than the one
    this block is pushing from — so there is no local tag for `push` to send.
    Two sessions have misread this message as the credential denial above and
    gone looking for a permissions fix; the fix here is simpler: from inside the
-   clone, re-run `git tag v1.2.3`, then push again. This is the failure the
+   clone, re-run `git tag v2026.10.19 <full merge-commit SHA>`, then push again. This is the failure the
    prose reminder above the block is there to prevent.
 
 4. **Wait for CI to complete.** Monitor with:
@@ -272,14 +270,14 @@ looks fine and is not:
 5. **Add release notes.** CI typically creates the release with the artifact
    attached but no notes. Add them:
    ```
-   gh release edit v1.2.3 --notes "..."
+   gh release edit v2026.10.19 --notes "..."
    ```
    Or if the user prefers, edit via the GitHub UI.
 
 6. **Post-ship verification (mandatory).** Same as manual path — all four
    checks must pass:
-   - **Tag on remote:** `git ls-remote --tags origin v1.2.3`
-   - **Release exists:** `gh release view v1.2.3`
+   - **Tag on remote:** `git ls-remote --tags origin v2026.10.19`
+   - **Release exists:** `gh release view v2026.10.19`
    - **PR merged:** state is "merged"
    - **Assets match:** CI-built artifact attached with the right name and a
      plausible size, checked against the platform row above. **Linux:** the
@@ -301,12 +299,12 @@ looks fine and is not:
    > a tag are both ref writes — they go to the user in one block, same as the
    > original push. From their local clone:**
    > ```
-   > git tag -d v1.2.3
-   > git push origin :refs/tags/v1.2.3
+   > git tag -d v2026.10.19
+   > git push origin :refs/tags/v2026.10.19
    > # after the fix is merged to the default branch, tag the new merge commit:
    > git fetch origin
-   > git tag v1.2.3 <new merge-commit SHA>
-   > git push origin v1.2.3
+   > git tag v2026.10.19 <new merge-commit SHA>
+   > git push origin v2026.10.19
    > ```
 
 7. **The SHIP ✅ record does not get its own PR.** On a local session the
@@ -320,10 +318,6 @@ looks fine and is not:
    step that absorbs it.
 
    **Never open a pull request whose only content is tracker bookkeeping.**
-   Four consecutive releases of this repo each trailed one, which means the
-   tagged commit's own state file was wrong every time — it said SHIP ⬜ for a
-   version that had shipped, and the correction arrived in a PR merged after
-   the fact.
 
    **Between the tag and the next release, the durable record is the tag, the
    GitHub release and the `CHANGELOG.md` entry.** Those are on the default
@@ -356,11 +350,12 @@ anyone notices. If that happens:
    GitHub shows as published. Cleanup decisions in the steps below depend on
    knowing this first; guessing what shipped and skipping something is how
    a bad artifact keeps circulating after the "fix."
-3. **Delete the GitHub release, with approval.** `gh release delete <tag>`
+3. **Delete the GitHub release, with approval, in a block for the user** (A6;
+   on a self-hosted forge Claude runs it on their yes). `gh release delete <tag>`
    is a destructive action on a shared, visible artifact — get explicit
    approval the same as any other destructive step, don't fold it into
    "cleaning up."
-4. **The tag deletion goes to the user.** `git push origin :refs/tags/v1.2.3`
+4. **The tag deletion goes to the user.** `git push origin :refs/tags/v2026.10.19`
    is a ref write, same as any other tag operation (Section 5.8) — present
    it, never execute it, regardless of how the wrong tag got there.
 5. **Land the real release, then re-tag** — merge (or finish merging) the
@@ -464,8 +459,8 @@ checkpoint 2). From the user's local clone of the repo — no `cd`, same reason
 as the CI-driven path:
 ```
 git fetch origin
-git tag v1.2.3 <full merge-commit SHA>
-git push origin v1.2.3
+git tag v2026.10.19 <full merge-commit SHA>
+git push origin v2026.10.19
 ```
 The same standard block as the CI-driven path, with the version guard run by
 Claude first (`git show <sha>:<version-file>`) and its result said above the
@@ -474,22 +469,22 @@ block.
 Once pushed, don't take "done" at face value — confirm the tag exists *and*
 points at the merge commit, not just that some tag by that name exists:
 ```
-git ls-remote --tags origin v1.2.3
+git ls-remote --tags origin v2026.10.19
 ```
 
-If the push instead reports `error: src refspec v1.2.3 does not match any`
+If the push instead reports `error: src refspec v2026.10.19 does not match any`
 instead of a `403`, the tag was never created locally — see the
 troubleshooting note under the CI-driven path's tag step above. Re-run
-`git tag v1.2.3` from inside the clone and push again.
+`git tag v2026.10.19 <full merge-commit SHA>` from inside the clone and push again.
 
-Then, once `git ls-remote --tags origin v1.2.3` shows the tag:
+Then, once `git ls-remote --tags origin v2026.10.19` shows the tag:
 ```
-gh release create v1.2.3 <artifacts> --title "v1.2.3" --notes "..."
+gh release create v2026.10.19 <artifacts> --title "v2026.10.19" --notes "..."
 ```
 
 **Post-ship verification (mandatory):** The gate does not pass without all four:
-1. **Tag on remote:** `git ls-remote --tags origin v1.2.3` returns the tag
-2. **Release exists:** visible via `gh release view v1.2.3`
+1. **Tag on remote:** `git ls-remote --tags origin v2026.10.19` returns the tag
+2. **Release exists:** visible via `gh release view v2026.10.19`
 3. **PR merged:** state is "merged", not just "closed"
 4. **Assets match:** expected artifacts are attached per detection above
 
@@ -499,7 +494,7 @@ remote container it shipped inside the release PR at ⏳, and the post-tag line
 folds into the next release's PR. The tag, the
 release and the changelog entry are the durable record in the meantime.
 
-> ✅ **SHIP GATE PASSED** — PR merged, tag v1.2.3 pushed, release published
+> ✅ **SHIP GATE PASSED** — PR merged, tag v2026.10.19 pushed, release published
 > Verified: tag ✅ | release ✅ | PR merged ✅ | assets ✅
 
 If any check fails, fix and re-verify — do not pass with failures outstanding.

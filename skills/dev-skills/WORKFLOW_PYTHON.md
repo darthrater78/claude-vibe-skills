@@ -27,6 +27,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:   # a run for a branch or dev-tag SHA before any PR
 
 permissions:
   contents: read
@@ -99,7 +100,7 @@ jobs:
       # A matrix job skips by step instead (WORKFLOW_REFERENCE.md, Reliability)
       # strategy:
       #   matrix:
-      #     python-version: ['3.10', '3.11', '3.12', '3.13']
+      #     python-version: ['3.11', '3.12', '3.13', '3.14']   # supported lines only: endoflife.date/api/python.json
 ```
 
 ### Release workflow — `.github/workflows/release.yml`
@@ -121,9 +122,10 @@ on:
     tags:
       - 'v*'
 
+# Each job asks for what it needs. Build code (setup.py, build backends,
+# their dependencies) never runs in a job holding the PyPI or release token.
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -197,13 +199,12 @@ jobs:
             sleep 20
           done
 
-  release:
+  build:
     needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: pypi
-      url: https://pypi.org/p/${{ github.event.repository.name }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -240,8 +241,40 @@ jobs:
           pip install build
           python -m build
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/${{ github.event.repository.name }}
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Extract release notes
         run: |
@@ -262,14 +295,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md
 ```
 
 **Adaptation notes:**
-- For packages not on PyPI: remove the `pypa/gh-action-pypi-publish` step and
-  attach the wheel/sdist as release artifacts instead
+- For packages not on PyPI: drop the `publish` job, have `github-release`
+  need `build`, download `dist` there and attach the wheel/sdist
+- **uv or Poetry:** build with `uv build` (after `astral-sh/setup-uv`) or
+  `poetry build`, and read the version from `[project]` or
+  `[tool.poetry]`; the `dist/` hand-off is unchanged
 - For TestPyPI: add a separate job with `repository-url: https://test.pypi.org/legacy/`
   and a `testpypi` environment
 - For private registries: replace the publish action with `twine upload` using

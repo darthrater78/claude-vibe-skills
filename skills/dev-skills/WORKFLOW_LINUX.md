@@ -26,6 +26,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:   # a run for a branch or dev-tag SHA before any PR
 
 permissions:
   contents: read
@@ -104,7 +105,7 @@ jobs:
 ### Release workflow — `.github/workflows/release.yml`
 
 Whether to attach artifacts depends on the project — ask the user once and
-record the answer (see [workflow selection procedure](#step-3--ask-all-questions-in-one-turn)).
+record the answer (see `WORKFLOW_REFERENCE.md`, Step 3).
 
 ```yaml
 name: Release

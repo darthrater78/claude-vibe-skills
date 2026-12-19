@@ -40,6 +40,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:   # a run for a branch or dev-tag SHA before any PR
 
 permissions:
   contents: read
@@ -446,9 +447,10 @@ empty `vulnerabilities: []`.
 **Adaptation notes:**
 - **A scan failure is the base image's**, nearly always: bump the `FROM` tag
   (or its digest) to the newest patch, rebuild, and re-tag
-- **Optional, off by default to keep the noise down:** `scanners: [vuln,
-  misconfig]` in `trivy.yaml` also checks the Dockerfile and compose files
-  (running as root, no `HEALTHCHECK`), and a
+- **Optional, off by default to keep the noise down:** `image:
+  image-config-scanners: [misconfig]` in `trivy.yaml` checks the image's
+  config (running as root, no `HEALTHCHECK`), a `trivy config .` step checks
+  the Dockerfile and compose files, and a
   `format: cyclonedx` run on the gated digest writes an SBOM to attach to
   the release (the provenance offer, `WORKFLOW_REFERENCE.md`, step 4)
 - **A failed gate leaves an untagged digest** in the registry. It can't be

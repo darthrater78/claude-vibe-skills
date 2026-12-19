@@ -187,9 +187,9 @@ for (const user of users) {
 
 // good — single join or batch
 const rows = await db.query(`
-  SELECT u.*, o.id as order_id, o.total
-  FROM users u LEFT JOIN orders o ON u.id = o.user_id
-  LIMIT 100
+  SELECT u.id, u.name, o.id AS order_id, o.total
+  FROM (SELECT id, name FROM users LIMIT 100) u
+  LEFT JOIN orders o ON u.id = o.user_id
 `);
 ```
 
@@ -242,7 +242,7 @@ for item in items:
     html += f"<li>{item.name}</li>"
 
 # good
-html = "".join(f"<li>{item.name}</li>" for item in items)
+html = "".join(f"<li>{escape(item.name)}</li>" for item in items)  # from html import escape
 ```
 
 ```javascript
@@ -536,15 +536,6 @@ def validate_email(raw: str) -> str:
         raise ValidationError("Invalid email")
     return email
 ```
-
----
-
-## Android-specific patterns
-
-Bad/good code examples for Android main-thread blocking and Activity/Fragment
-lifecycle leaks live in `QUALITY_ANDROID.md` — loaded alongside this file once
-project environment detection (`WORKFLOW_REFERENCE.md`, Step 1) identifies
-Android.
 
 ---
 

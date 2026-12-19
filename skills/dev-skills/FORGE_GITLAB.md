@@ -38,7 +38,7 @@ onboarding). This one has the commands. GitLab calls a pull request a
 | Merge and delete the branch | `--delete-branch` (the user's) | `glab mr merge <iid> --yes --remove-source-branch`: asked (`FORGE_REFERENCE.md`) |
 | Release (manual path) | `gh release create` | `glab release create v<V> --ref <sha> --name v<V> --notes "…"` |
 | Release exists | `gh release view <tag>` | `glab release view v<V>` |
-| Delete a release | `gh release delete` | `glab release delete v<V>`: asked, plus approval in chat (Recovery) |
+| Delete a release | `gh release delete` | `glab release delete v<V> --yes` (no `--with-tag`: the tag is its own step): asked, plus approval in chat (Recovery) |
 | Secrets present | `gh secret list` | Settings → CI/CD → Variables: `https://<host>/<group>/<project>/-/settings/ci_cd` |
 | Runner online | (GitHub-hosted) | `glab api "$P/runners?status=online"` (needs Maintainer), or Settings → CI/CD → Runners |
 | Attestation | `gh attestation verify` | verify the artifact's SHA-256 against the checksum file the release job publishes |
@@ -55,8 +55,8 @@ branch deletion for the merge, which nothing asks about at that point. The
 checks ask about it at creation, so leave it off.
 
 `glab release create` on a tag that doesn't exist creates it from `--ref`, so
-on the manual path push the tag first (`git tag <V> <sha> && git push origin
-<V>`, asked) and create the release on it.
+on the manual path push the tag first (`git tag v<V> <sha> && git push origin
+v<V>`, asked) and create the release on it.
 
 ## GitLab CI: not covered by the workflow checks yet
 

@@ -14,22 +14,22 @@ above any greeting and the banner, bracketed so it can't pass as routine output,
 ends:
 
 > 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨
-> **STOP — dev-skills is out of date: running v2.17.0, latest is v2.19.0.**
+> **STOP — dev-skills is out of date: running v2026.10.12, latest is v2026.10.19.**
   >
 > Gates run in this session may be missing fixes released since
-> v2.17.0. Release notes:
+> v2026.10.12. Release notes:
 > https://github.com/darthrater78/claude-vibe-skills/releases
   >
 > **How do you want to update?**
-> 1. **I install it:** I download v2.19.0 from the release and replace
+> 1. **I install it:** I download v2026.10.19 from the release and replace
 >    this copy.
 > 2. **You install it:** I give you one command to run.
-> 3. **Continue on v2.17.0** (outdated).
+> 3. **Continue on v2026.10.12** (outdated).
 > 🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨🚨
 
 Offer only the options the install location allows (table below), and ask it in the first `AskUserQuestion` call.
 Wait for an explicit answer before "What are we building?". If the user continues
-anyway, carry `⚠️ outdated (v2.17.0, latest v2.19.0)` on every later
+anyway, carry `⚠️ outdated (v2026.10.12, latest v2026.10.19)` on every later
 tracker display, status check, banner and handoff for the rest of the
 session: loud once, then visibly present, never silently dropped.
 
@@ -69,7 +69,7 @@ picks it, with `D` set to this skill's base directory and `V` to the latest
 version without the `v`):
 
 ```bash
-V=2.19.0 D="$HOME/.claude/skills/dev-skills"; t=$(mktemp -d) \
+V=2026.10.19 D="$HOME/.claude/skills/dev-skills"; t=$(mktemp -d) \
   && case "$D" in */dev-skills) ;; *) echo "refusing: $D is not a dev-skills dir" >&2; false ;; esac \
   && curl -fsSL -o "$t/dev-skills.skill" "https://github.com/darthrater78/claude-vibe-skills/releases/download/v$V/dev-skills.skill" \
   && unzip -q "$t/dev-skills.skill" -d "$t/new" \
@@ -88,7 +88,7 @@ zsh, Git Bash, WSL, macOS and Termux, use the block above. For Windows
 PowerShell and pwsh:
 
 ```powershell
-$V='2.19.0'; $D="$HOME\.claude\skills\dev-skills"; $t=Join-Path ([IO.Path]::GetTempPath()) "dev-skills-$V"; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue; New-Item -ItemType Directory $t | Out-Null; Invoke-WebRequest -UseBasicParsing "https://github.com/darthrater78/claude-vibe-skills/releases/download/v$V/dev-skills.skill" -OutFile "$t\dev-skills.zip"; Expand-Archive "$t\dev-skills.zip" "$t\new"; if ((Split-Path $D -Leaf) -eq 'dev-skills' -and (Select-String -Path "$t\new\SKILL.md" -Pattern "^version: $V$" -Quiet)) { Remove-Item -Recurse -Force $D -ErrorAction SilentlyContinue; Move-Item "$t\new" $D; Select-String -Path "$D\SKILL.md" -Pattern '^version:' | Select-Object -First 1 } else { Write-Error "Downloaded file is not v$V; nothing was changed." }; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
+$V='2026.10.19'; $D="$HOME\.claude\skills\dev-skills"; $t=Join-Path ([IO.Path]::GetTempPath()) "dev-skills-$V"; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue; New-Item -ItemType Directory $t | Out-Null; Invoke-WebRequest -UseBasicParsing "https://github.com/darthrater78/claude-vibe-skills/releases/download/v$V/dev-skills.skill" -OutFile "$t\dev-skills.zip"; Expand-Archive "$t\dev-skills.zip" "$t\new"; if ((Split-Path $D -Leaf) -eq 'dev-skills' -and (Select-String -Path "$t\new\SKILL.md" -Pattern "^version: $V$" -Quiet)) { Remove-Item -Recurse -Force $D -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force (Split-Path $D -Parent) | Out-Null; Move-Item "$t\new" $D; Select-String -Path "$D\SKILL.md" -Pattern '^version:' | Select-Object -First 1 } else { Write-Error "Downloaded file is not v$V; nothing was changed." }; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
 ```
 
 (`Expand-Archive` only accepts a `.zip` name, hence the rename.) For a

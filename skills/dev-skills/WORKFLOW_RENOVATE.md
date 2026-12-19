@@ -82,7 +82,8 @@ reaches osv.dev. It labels security updates, but it is not the alerts half.
 Renovate runs as a schedule on the forge itself, with a **dedicated bot
 user's token**, never a person's and never the job token. PRs opened with the
 job token don't trigger CI, so they'd never show a check. The user creates the
-token and stores it as a secret named `RENOVATE_TOKEN`. Pin the image to a
+token and stores it as a secret named `RENOVATE_TOKEN`; on Gitea and Forgejo
+also a variable `RENOVATE_ENDPOINT` (`https://<host>/api/v1`). Pin the image to a
 version, from the local registry when runners are offline. Renovate then
 updates its own image.
 
@@ -106,7 +107,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
-      image: <registry>/renovatebot/renovate:<version>
+      image: ghcr.io/renovatebot/renovate:<version>   # or its copy in the local registry
     steps:
       - name: Run Renovate
         env:
@@ -124,7 +125,7 @@ access token (`api` scope, Developer role).
 
 ```yaml
 renovate:
-  image: <registry>/renovatebot/renovate:<version>
+  image: ghcr.io/renovatebot/renovate:<version>   # or its copy in the local registry
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $RENOVATE_SCHEDULE == "1"'
   timeout: 30m

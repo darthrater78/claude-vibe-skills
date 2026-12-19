@@ -20,7 +20,7 @@ export B="<this skill's base directory>"
 cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || true
 p() { k=$1; shift; if o=$("$@" 2>&1); then echo "$k=$(printf '%s' "$o" | tr '\n' ' ')"; else echo "$k=ERROR $(printf '%s' "$o" | tr '\n' ' ' | cut -c1-200)"; fi; }
 p skill_installed bash -o pipefail -c "grep -m1 '^version:' \"\$B/SKILL.md\" | sed 's/version:[[:space:]]*//'"
-p skill_latest bash -o pipefail -c "git ls-remote --tags https://github.com/darthrater78/claude-vibe-skills.git | sed 's#.*refs/tags/##' | { grep -v '\^{}' || true; } | sort -V | tail -1"
+p skill_latest bash -o pipefail -c "git ls-remote --tags https://github.com/darthrater78/claude-vibe-skills.git | sed 's#.*refs/tags/##' | { grep -v '\^{}' | grep -Ev -- '-(dev|alpha|beta|rc)' || true; } | sort -V | tail -1"
 p skill_missing bash -o pipefail -c "for f in GATE_REFERENCE RELEASE_GATES SECURITY_GATE SHIP_REFERENCE AUTO_MODE SECURITY_REFERENCE QUALITY_REFERENCE SHELL_REFERENCE WORKFLOW_REFERENCE SECURITY_WINDOWS SECURITY_LINUX SECURITY_ANDROID QUALITY_ANDROID UPDATE_REFERENCE REMOTE_SESSION STANDARDS_REFERENCE DESIGN_REFERENCE ENFORCEMENT DOCKER_TEST LESSONS_REFERENCE SESSION_END WORKFLOW_DOCKER WORKFLOW_WINDOWS WORKFLOW_LINUX WORKFLOW_HOMEASSISTANT WORKFLOW_SCRIPTS WORKFLOW_ANDROID WORKFLOW_HYBRID WORKFLOW_PYTHON WORKFLOW_NODEJS WORKFLOW_DEPENDABOT WORKFLOW_DEVRELEASE FORGE_REFERENCE FORGE_GITEA FORGE_GITLAB SCOPED_REPO WORKFLOW_RENOVATE; do [ -f \"\$B/\$f.md\" ] || printf '%s ' \$f.md; done"
 p env_termux bash -o pipefail -c 'case "${PREFIX:-}" in *com.termux*) echo yes;; *) echo no;; esac'
 p env_wsl bash -o pipefail -c 'grep -qi microsoft /proc/version 2>/dev/null && echo yes || echo no'
@@ -33,7 +33,7 @@ p status git status -sb
 p forge bash -c 'git config --get dev-skills.forge && exit; h=$(git remote get-url origin 2>/dev/null | sed -E "s#^[a-z+]+://##; s#^[^@/]*@##; s#[:/].*##"); case "$h" in "") echo none;; github.com|*.github.com) echo github;; *) echo "other:$h";; esac'
 p role bash -c 'git config --get dev-skills.role || echo none'
 p gh_installed bash -o pipefail -c 'command -v gh || echo no'
-p gh_repo bash -o pipefail -c 'gh repo view "$(git remote get-url origin)" --json nameWithOwner,isFork,parent,viewerPermission,defaultBranchRef'
+p gh_repo bash -o pipefail -c 'gh repo view "$(git remote get-url origin | sed -E "s#://[^/@]+@#://#")" --json nameWithOwner,isFork,parent,viewerPermission,defaultBranchRef'
 p gh_login gh api user -q .login
 p default_branch bash -o pipefail -c "git symbolic-ref --quiet --short refs/remotes/origin/HEAD | sed 's#^origin/##' || git remote show origin | sed -n 's/.*HEAD branch: //p'"
 p latest_tag bash -o pipefail -c "t=\$(git ls-remote --tags origin | sed 's#.*refs/tags/##' | { grep -v '\^{}' || true; } | sort -V | tail -1) && echo \"\${t:-none}\""
@@ -118,7 +118,7 @@ immediately:
 git repo in the project (it checks the skill's own upstream).
 
 1. **Installed version** — the `version:` field in this skill's own
-   `SKILL.md` frontmatter (e.g. `2.19.0`).
+   `SKILL.md` frontmatter (e.g. `2026.10.19`).
 2. **Latest published version** — `skill_latest` from the probe, read from the
    upstream remote (never a cached clone, never a number from memory). On
    `ERROR`, say once in the banner "⚠️ version check skipped — no network
@@ -299,7 +299,7 @@ for it or it needs something the probe does not read.
 
    Every version with a changelog entry and no tag is an unfinished Gate 6:
 
-   > ⚠️ **Unfinished release detected.** v1.2.2 and v1.2.3 are in `CHANGELOG.md`
+   > ⚠️ **Unfinished release detected.** v2026.10.12 and v2026.10.19 are in `CHANGELOG.md`
    > and on the default branch, but neither is tagged on the remote — Gate 6
    > never completed for them, so no release was published.
    >
@@ -408,10 +408,10 @@ Origin: owner/repo (not a fork)
 Start: 1a2b3c4
 Scope: user 2026-09-07: "add CSV export, nothing else"
 Standards: at-rest ✅ SQLite via SQLCipher · TOTP ✅ · 30-day trust ✅ · rescue ✅ · Apprise ➖ declined · compose ✅ · design ✅ DESIGN.md
-Version: 2.12.0
+Version: 2026.10.19
 Updated: 2026-09-07
 
-🔢 VERSION    ✅ all refs at 2.12.0
+🔢 VERSION    ✅ all refs at 2026.10.19
 🔨 BUILD      ➖ N/A — skill repo, no build system
 🔒 SECURITY   ✅ 0 open — 0 Critical, 0 High
 📄 DOCS       ⬜
@@ -431,7 +431,7 @@ write. Long write-ups belong in the commit message or `CHANGELOG.md`.
 Then show the gate tracker:
 
 ```
-Dev Skills v2026.11.03 active.
+Dev Skills v2026.12.19 active.
 
 Repo: <repo-name> | Branch: <current-branch> | Remote: <origin url or "NOT SET">
 Origin: <✅ fork of <parent> / ✅ not a fork / 🚫 points at upstream — fixing first>
@@ -466,7 +466,7 @@ All work on branches — merge to default branch via PR only.
 skill was not repackaged after a bump: tell the user.
 
 **Release notes for this version:**
-https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.11.03
+https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.12.19
 **Updates** (only when the version check above was skipped):
 https://github.com/darthrater78/claude-vibe-skills/releases
 

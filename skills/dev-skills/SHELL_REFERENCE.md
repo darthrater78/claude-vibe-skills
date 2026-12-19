@@ -54,7 +54,7 @@ covers the case where their terminal is sitting somewhere else; the block covers
 the part that is actually worth copying.
 
 This also means these blocks need no shell question. Everything in them is a
-plain single-line `git` invocation — `git fetch`, `git tag <sha>`,
+plain single-line `git` invocation — `git fetch`, `git tag <tag> <sha>`,
 `git push` — with no heredocs, no multi-line strings and no shell-specific
 syntax, so with the `cd` gone there is nothing left that varies between the
 seven shells above. Remote container sessions, which skip the shell question at

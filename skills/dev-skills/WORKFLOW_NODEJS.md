@@ -23,6 +23,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:   # a run for a branch or dev-tag SHA before any PR
 
 permissions:
   contents: read
@@ -105,9 +106,10 @@ on:
     tags:
       - 'v*'
 
+# Each job asks for what it needs. `npm ci` runs dependency install
+# scripts, so it never runs in a job holding the npm or release token.
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -181,12 +183,12 @@ jobs:
             sleep 20
           done
 
-  release:
+  build:
     needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: npm
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -198,7 +200,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
+          version="$(node -p "require('./package.json').version ?? ''")"
           if [ -z "$version" ]; then
             echo "::error::No version found in package.json. Refusing to publish."
             exit 1
@@ -212,19 +214,59 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24.22.1'
-          registry-url: 'https://registry.npmjs.org'
 
-      - name: Install and build
+      - name: Install, build and pack
         run: |
           set -euo pipefail
           npm ci
           npm run build --if-present
+          mkdir -p "$RUNNER_TEMP/pkg"
+          npm pack --pack-destination "$RUNNER_TEMP/pkg"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg
+          path: ${{ runner.temp }}/pkg/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: npm
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pkg
+          path: pkg/
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.1'
+          registry-url: 'https://registry.npmjs.org'
 
       # npm CLI auto-detects the OIDC environment (id-token: write, above)
       # and authenticates with it before falling back to a token — no
       # NODE_AUTH_TOKEN needed when trusted publishing is configured.
       - name: Publish to npm
-        run: npm publish
+        run: |
+          set -euo pipefail
+          npm publish pkg/*.tgz
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Extract release notes
         run: |
@@ -245,6 +287,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md
@@ -253,13 +296,17 @@ jobs:
 **Adaptation notes:**
 - For scoped packages: add `--access public` to `npm publish` if the package
   is under an org scope and should be public
-- For GitHub Packages: change `registry-url` to `https://npm.pkg.github.com`
-  and use `GITHUB_TOKEN` instead — trusted publishing is npmjs.com-specific
-- For pnpm or yarn: replace `npm ci` with the equivalent install command and
-  adjust the cache setting in `setup-node`
+- For GitHub Packages: change `registry-url` to `https://npm.pkg.github.com`,
+  give `publish` `packages: write` in place of `id-token: write`, and set
+  `NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in its `env:` (trusted
+  publishing is npmjs.com-specific)
+- For pnpm or yarn: replace `npm ci` with `pnpm install --frozen-lockfile`
+  (after `pnpm/action-setup`, before `setup-node`), `yarn install --immutable`
+  (Yarn 2+) or `yarn install --frozen-lockfile` (Yarn 1), and set `cache:` to
+  match. The `publish` job still uses `npm publish` on the packed tarball
 - **No trusted-publisher access, or a registry without OIDC support:** fall
   back to an `NPM_TOKEN` secret (npmjs.com → Access Tokens → Generate New
-  Token, Automation type), pass it as `NODE_AUTH_TOKEN` in the publish
+  Token, a granular access token scoped to this package; npm revoked classic Automation tokens), pass it as `NODE_AUTH_TOKEN` in the publish
   step's `env:`, and drop `id-token: write` from `permissions`.
 
 ---
