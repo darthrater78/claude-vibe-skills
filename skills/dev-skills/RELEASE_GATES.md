@@ -30,8 +30,8 @@ No build starts until versioning is resolved.
    otherwise. A second release on the same date is `-2`, then `-3`: count
    that date's tags in `git ls-remote --tags origin`. Tags are `v<version>`.
    **Strict-semver projects** (the version lives in `package.json`,
-   `Cargo.toml`, `pyproject.toml`/`setup.cfg`, or a Docker image tagged with
-   `type=semver`) use `YYYY.MMDD.N` instead: MMDD without its leading zero and
+   `Cargo.toml`, `pyproject.toml`/`setup.cfg`, an Xcode `MARKETING_VERSION`,
+   or a Docker image tagged with `type=semver`) use `YYYY.MMDD.N` instead: MMDD without its leading zero and
    N from 0 (`2026.1019.0`, `2026.1019.1`, `2026.105.0` for January 5),
    because semver reads `-2` as a pre-release, Python rewrites it, and `01` is
    invalid. A pre-release suffix follows the full version

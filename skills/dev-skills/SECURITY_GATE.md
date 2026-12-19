@@ -26,8 +26,8 @@ quality review.
 2. Read `QUALITY_REFERENCE.md` — bad/good code examples for cross-platform
    structure and performance anti-patterns.
 3. Detect the project's platform(s) using the same signal table as
-   `WORKFLOW_REFERENCE.md` Step 1 (Docker/Windows/Linux/Android/etc). For each
-   match, also read that platform's file: `SECURITY_WINDOWS.md` for Windows,
+   `WORKFLOW_REFERENCE.md` Step 1 (Docker/Windows/macOS/Linux/Android/etc). For each
+   match, also read that platform's file: `SECURITY_WINDOWS.md` for Windows, `SECURITY_MACOS.md` for macOS,
    `SECURITY_LINUX.md` for Linux or Docker/container projects,
    `SECURITY_ANDROID.md` **and** `QUALITY_ANDROID.md` for Android. A project
    can match more than one (e.g. a Dockerfile targeting a Windows base image)
@@ -53,6 +53,7 @@ current lockfile:
 | Rust | `cargo audit` |
 | PHP | `composer audit` (reads `composer.lock`) |
 | Go | `govulncheck ./...` |
+| Swift | `osv-scanner scan source .`: reads `Package.resolved`, which must be committed (Xcode keeps it under `<App>.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/`) |
 | .NET | `dotnet list package --vulnerable --include-transitive` |
 | Java | `mvn org.owasp:dependency-check-maven:check` / `./gradlew dependencyCheckAnalyze` |
 | Any | `osv-scanner scan source .` |

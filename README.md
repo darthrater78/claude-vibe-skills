@@ -7,9 +7,9 @@ say-so, doesn't ship without walking the gates, and can't quietly skip either.
 🔢 VERSION  →  🔨 BUILD  →  🔒 SECURITY  →  📄 DOCS  →  📦 RELEASE  →  🚀 SHIP
 ```
 
-**[⬇ Download `dev-skills.skill`](../../releases/latest/download/dev-skills.skill)** — current version `v2026.12.19`
+**[⬇ Download `dev-skills.skill`](../../releases/latest/download/dev-skills.skill)** — current version `v2026.12.19-2`
 
-[GitHub repo](https://github.com/darthrater78/claude-vibe-skills) · [Release notes for v2026.12.19](https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.12.19)
+[GitHub repo](https://github.com/darthrater78/claude-vibe-skills) · [Release notes for v2026.12.19-2](https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.12.19-2)
 
 ---
 
@@ -90,10 +90,11 @@ to install.
 - **When they can't run, they block** git, gh and docker commands rather than
   letting them through unchecked.
 - **One caveat, verified and disclosed:** the checks find their own folder
-  through `CLAUDE_PLUGIN_ROOT`, which Claude Code sets for skill checks
-  (verified on 2.1.281) but documents only for plugins. If a future version
-  changes that, the checks fail closed and the banner says hook enforcement
-  is not active.
+  through `CLAUDE_PLUGIN_ROOT`: the skill's folder for a hand install, the
+  plugin's top folder for a copy synced from claude.ai (the hooks try both;
+  verified on 2.1.353). Claude Code documents it only for plugins. If a
+  future version changes that, the checks fail closed and the banner says
+  hook enforcement is not active.
 - **Without the hooks, the guardrails are still there.** Every gate,
   approval and rule in the skill still applies: Claude follows them as
   instructions. What's missing is the automatic check that it did.
@@ -360,6 +361,8 @@ Plus platform-specific rules, loaded only when that platform is detected:
 
 - **Windows** — UAC elevation, PowerShell injection, UNC path attacks, DLL
   hijacking, registry ACLs, unquoted service paths, code signing
+- **macOS** — Developer ID signing and notarization, entitlements, Keychain,
+  XPC caller checks, launchd, `osascript` injection
 - **Linux** — SUID misuse, container security (host networking only with your permission), symlink races, systemd hardening
 - **Android** — exported components, WebView RCE, Intent spoofing, insecure storage
 
@@ -418,17 +421,17 @@ content is tracker bookkeeping. *(2.25.0, 2.28.0, 2.39.1)*
 <details>
 <summary><b>The git flow is identical across platforms — only the CI build differs</b></summary>
 
-Merge, checkout, pull, tag, push, verify is the same on Linux, Windows, and
-Android. What CI *builds* is not, so Gate 6 carries a table of it: runner,
+Merge, checkout, pull, tag, push, verify is the same on Linux, Windows, macOS
+and Android. What CI *builds* is not, so Gate 6 carries a table of it: runner,
 release build command, artifact type, signing secrets, job shell, and the
 platform-specific ship failure — a debug or unstripped binary on Linux, an
-unsigned or self-signed executable on Windows, a debug-signed or wrongly named
+unsigned or self-signed executable on Windows, an un-notarized app on macOS, a debug-signed or wrongly named
 APK on Android (`<app-name>-v<VERSION>.apk`; "debug" in the filename is a ship
 failure).
 
 It also names the two cross-platform traps that produce a release that looks
 fine and isn't: CRLF line endings reaching a Windows runner, and case
-sensitivity differing between Linux and Windows runners.
+sensitivity differing between Linux and Windows or macOS runners.
 
 </details>
 
@@ -958,6 +961,7 @@ The skill uses tiered loading to keep token costs down:
 | `SECURITY_REFERENCE.md` | ~18KB | Gate 3 + audit mode, and when adding a package — cross-platform and language-general security rules, each with a bad/good code example, and the LTS-line rule with its lookup commands |
 | `QUALITY_REFERENCE.md` | ~18KB | Gate 3 + audit mode — cross-platform quality rules, each with a bad/good code example |
 | `SECURITY_WINDOWS.md` | ~7KB | Gate 3 + audit mode, only when project environment detection matches Windows — Windows-only security rules and examples |
+| `SECURITY_MACOS.md` | ~7KB | Gate 3 + audit mode, only when project environment detection matches macOS — macOS-only security rules and examples (signing, notarization, entitlements, Keychain, XPC, launchd) |
 | `SECURITY_LINUX.md` | ~3KB | Gate 3 + audit mode, only when project environment detection matches Linux/Docker — Linux-only security rules and examples |
 | `SECURITY_ANDROID.md` | ~9KB | Gate 3 + audit mode, only when project environment detection matches Android — Android-only security rules and examples |
 | `QUALITY_ANDROID.md` | ~3KB | Gate 3 + audit mode, only when project environment detection matches Android — Android-only quality rules and examples |
@@ -967,6 +971,7 @@ The skill uses tiered loading to keep token costs down:
 | `WORKFLOW_DEVRELEASE.md` | ~7KB | Only when the user wants a dev (pre-)release from a branch (and its README dev-build banner) or Cosign image signing |
 | `WORKFLOW_DOCKER.md` | ~17KB | Workflow help, only when environment detection matches Docker — the Docker/container-image template, with the Trivy image scan |
 | `WORKFLOW_WINDOWS.md` | ~8KB | Workflow help, only when environment detection matches a Windows app — the .NET/packaged-.exe template |
+| `WORKFLOW_MACOS.md` | ~12KB | Workflow help, only when environment detection matches a macOS app — the Xcode build, Developer ID signing, notarized .dmg template |
 | `WORKFLOW_LINUX.md` | ~7KB | Workflow help, only when environment detection matches a Linux application — the binary/.deb/.rpm/AppImage template |
 | `WORKFLOW_HOMEASSISTANT.md` | ~6KB | Workflow help, only when environment detection matches Home Assistant/HACS — the integration template |
 | `WORKFLOW_SCRIPTS.md` | ~7KB | Workflow help, only when environment detection matches a script collection — the shell/PowerShell/Python-scripts template |
@@ -985,7 +990,7 @@ The second rule is **one file, one moment.** A reference file is read in full,
 so a file that covers several unrelated moments charges every one of them for
 all of it. Session start happens once and never again; Gate 6 is the largest of
 the six and fires last; semi-autonomous execution is dead weight in a manual
-session; eight of the nine workflow templates are wrong for any given project.
+session; nine of the ten workflow templates are wrong for any given project.
 Each of those is its own file, so loading one does not drag the others along.
 `scripts/validate.sh` enforces a per-file size ceiling to keep it that way.
 
@@ -994,8 +999,8 @@ input is worth flagging has to be resident — nobody asks for it, and Gate 3 ru
 too late if the pattern was written an hour ago. The worked example of how to
 fix it does not: that loads with the gate. So the flag-on-sight categories stay
 in `SKILL.md` and the rules and examples live in `SECURITY_REFERENCE.md` —
-split further into `SECURITY_WINDOWS.md`, `SECURITY_LINUX.md`, and
-`SECURITY_ANDROID.md` so a project only pays for the platform it's actually
+split further into `SECURITY_WINDOWS.md`, `SECURITY_MACOS.md`,
+`SECURITY_LINUX.md`, and `SECURITY_ANDROID.md` so a project only pays for the platform it's actually
 on.
 
 Sizes in this table are verified by `scripts/validate.sh`. `SKILL.md` is paid for
@@ -1044,6 +1049,12 @@ How this repo is built with regard to security, and what has changed.
 
 ### Changes
 
+- **2026-12-19 (2026.12.19-2):** macOS joins Windows, Linux and Android as a
+  platform: `SECURITY_MACOS.md` (signing, notarization, entitlements,
+  Keychain, XPC, launchd, quarantine) loads at Gate 3 and in audits, and
+  `WORKFLOW_MACOS.md` builds, signs, notarizes and staples a `.dmg`. Swift
+  packages get an audit at Gate 3 and a Dependabot entry. The enforcement
+  checks run again on a copy synced from claude.ai.
 - **2026-12-19 (2026.12.19):** the model is your choice for subagents too
   (the tier rule is gone); date versions use your local date, not UTC; a
   runtime bumped mid-session is proven on the evidence line. A pass over
@@ -1132,4 +1143,4 @@ platform security, and lower token costs via tiered loading.
 
 ## Version
 
-`v2026.12.19` — see [CHANGELOG.md](CHANGELOG.md) for the full history.
+`v2026.12.19-2` — see [CHANGELOG.md](CHANGELOG.md) for the full history.

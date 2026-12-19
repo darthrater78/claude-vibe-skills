@@ -45,8 +45,10 @@ updates:
 
   # 2. Application packages — one entry per ecosystem in the repo.
   #    Replace "npm" with the real one: pip, cargo, gomod, nuget, maven,
-  #    gradle, bundler, composer, docker, terraform, ...
+  #    gradle, bundler, composer, docker, terraform, swift, ...
   #    `directory` points at the folder holding the manifest/lockfile.
+  #    swift: the folder with `Package.swift` or the `.xcodeproj`
+  #    (Xcode-managed packages: github.com since 2026-03, GHES 3.22+).
   - package-ecosystem: "npm"
     directory: "/"
     schedule:

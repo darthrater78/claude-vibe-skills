@@ -1,6 +1,6 @@
 ---
 name: dev-skills
-version: 2026.12.19
+version: 2026.12.19-2
 description: >
   Development discipline: commit approval, versioned builds, security scanning,
   cost control, and a strict gate workflow that never advances silently. Trigger
@@ -25,7 +25,7 @@ hooks:
           shell: bash
           timeout: 15
           command: >-
-            f="${CLAUDE_PLUGIN_ROOT:-}/checks/enforce.py";
+            r="${CLAUDE_PLUGIN_ROOT:-}"; f="$r/checks/enforce.py"; [ -f "$f" ] || f="$r/skills/dev-skills/checks/enforce.py";
             for py in python3 python "py -3"; do [ -f "$f" ] && $py -c 'import sys; sys.exit(sys.version_info[0] != 3)' 2>/dev/null && exec $py "$f" pre-tool; done;
             in=$(cat);
             printf '%s' "$in" | grep -qiE '"tool_name": *"mcp__[^"]*(github|gitlab|gitea|forgejo)' || { printf '%s' "$in" | grep -qE '"tool_name": *"(Bash|PowerShell)"' && printf '%s' "$in" | grep -qE '(^|[^A-Za-z])(git|gh|glab|tea|docker)[[:space:]]'; } || exit 0;
@@ -37,7 +37,7 @@ hooks:
           shell: bash
           timeout: 15
           command: >-
-            f="${CLAUDE_PLUGIN_ROOT:-}/checks/enforce.py";
+            r="${CLAUDE_PLUGIN_ROOT:-}"; f="$r/checks/enforce.py"; [ -f "$f" ] || f="$r/skills/dev-skills/checks/enforce.py";
             for py in python3 python "py -3"; do [ -f "$f" ] && $py -c 'import sys; sys.exit(sys.version_info[0] != 3)' 2>/dev/null && exec $py "$f" post-ask; done; exit 0
   Stop:
     - hooks:
@@ -45,7 +45,7 @@ hooks:
           shell: bash
           timeout: 15
           command: >-
-            f="${CLAUDE_PLUGIN_ROOT:-}/checks/enforce.py";
+            r="${CLAUDE_PLUGIN_ROOT:-}"; f="$r/checks/enforce.py"; [ -f "$f" ] || f="$r/skills/dev-skills/checks/enforce.py";
             for py in python3 python "py -3"; do [ -f "$f" ] && $py -c 'import sys; sys.exit(sys.version_info[0] != 3)' 2>/dev/null && exec $py "$f" stop; done; exit 0
 ---
 
@@ -472,6 +472,8 @@ cross-platform (permissions/paths/credentials) — all in `SECURITY_REFERENCE.md
 Platform-specific categories load conditionally, based on project environment
 detection (`WORKFLOW_REFERENCE.md`, Step 1): Windows (UAC elevation/PowerShell/
 UNC/DLL/registry/services/signing/reserved names) in `SECURITY_WINDOWS.md`,
+macOS (signing/notarization/entitlements/Keychain/XPC/launchd/quarantine) in
+`SECURITY_MACOS.md`,
 Linux (SUID/containers/symlinks/systemd/SSH/cron/SELinux/packages) in
 `SECURITY_LINUX.md`, Android (exported components/manifest hardening/WebView/
 Intents/storage/network security config/permissions/logging/ProGuard/APK

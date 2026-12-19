@@ -55,14 +55,12 @@ guardrails".
   bash but Git Bash was not found" and the banner shows them not active. The
   checks read and write UTF-8 whatever the Windows code page is, and they cover
   the PowerShell tool as well as Bash.
-- **They find their own folder through `CLAUDE_PLUGIN_ROOT`**, which Claude Code
-  sets to the skill's folder when it runs a skill's checks. This was verified
-  on Claude Code 2.1.281, and on 2.1.284 for both a hand-installed copy and
-  one synced from claude.ai. Claude Code's own hook error says it "is available
-  for skill hooks", but the docs still describe it only for plugins, so a
-  future Claude Code version could change it. If that happens,
-  the checks fail closed as above and the banner says so. They never fail
-  silently.
+- **They find their own folder through `CLAUDE_PLUGIN_ROOT`**: the skill's
+  folder for a hand-installed copy, the plugin's top folder for one synced
+  from claude.ai, with the checks under `skills/dev-skills/`. The hooks try
+  `checks/` there, then `skills/dev-skills/checks/` (verified on Claude Code
+  2.1.353). A layout that matches neither fails closed as above, and the
+  banner says so. They never fail silently.
 - **Claude can't edit its way out.** Changes to the gate file that decline
   enforcement, approve host networking or waive a finding, and any edit to a
   Claude Code settings file or to the installed checks, go to the user as a

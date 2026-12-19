@@ -57,14 +57,14 @@ to fix, not a git flow to work around by hand.
 
 **What actually differs per platform:**
 
-| | Linux | Windows | Android |
-|---|---|---|---|
-| Runner | `ubuntu-latest` | `windows-latest` | `ubuntu-latest` |
-| Release build | `make release`, `cargo build --release`, `go build -ldflags="-s -w"`, `pyinstaller` | `dotnet publish -c Release`, `msbuild /p:Configuration=Release`, `pyinstaller` | `./gradlew assembleRelease` (APK) or `bundleRelease` (AAB) |
-| Artifact | tarball, `.deb` / `.rpm`, AppImage, bare binary | `.exe`, `.msi`, `.zip` | `.apk` / `.aab` |
-| Signing secrets | GPG detached signature, optional (`GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`) | Authenticode (`SIGNING_CERT_BASE64`, `CERT_PASSWORD`) | release keystore (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`) |
-| Job shell | `bash` (default) | set `shell: bash` explicitly, or write real PowerShell — never assume | `bash` |
-| Ship failure | artifact missing, or a debug/unstripped build shipped as the release | unsigned, or signed with a self-signed test certificate | debug-signed, unsigned, or `debug` in the filename |
+| | Linux | Windows | macOS | Android |
+|---|---|---|---|---|
+| Runner | `ubuntu-latest` | `windows-latest` | `macos-latest` (10× minutes) | `ubuntu-latest` |
+| Release build | `make release`, `cargo build --release`, `go build -ldflags="-s -w"`, `pyinstaller` | `dotnet publish -c Release`, `msbuild /p:Configuration=Release`, `pyinstaller` | `xcodebuild archive` + `-exportArchive`, then `notarytool` | `./gradlew assembleRelease` (APK) or `bundleRelease` (AAB) |
+| Artifact | tarball, `.deb` / `.rpm`, AppImage, bare binary | `.exe`, `.msi`, `.zip` | notarized `.dmg`, `.pkg`, or zipped `.app` | `.apk` / `.aab` |
+| Signing secrets | GPG detached signature, optional (`GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`) | Authenticode (`SIGNING_CERT_BASE64`, `CERT_PASSWORD`) | Developer ID + notary API key (`MACOS_CERT_P12`, `MACOS_CERT_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`) | release keystore (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`) |
+| Job shell | `bash` (default) | set `shell: bash` explicitly, or write real PowerShell — never assume | `bash` | `bash` |
+| Ship failure | artifact missing, or a debug/unstripped build shipped as the release | unsigned, or signed with a self-signed test certificate | ad-hoc signed, not notarized, or not stapled | debug-signed, unsigned, or `debug` in the filename |
 
 Two cross-platform traps worth naming, because each produces a release that
 looks fine and is not:
@@ -72,8 +72,8 @@ looks fine and is not:
 - **Line endings.** Without `.gitattributes` normalizing them, a Windows runner
   can check out CRLF shell scripts that then die with `bad interpreter`. Fix it
   in the repo, not with a `dos2unix` step in the job.
-- **Case sensitivity.** Linux runners are case-sensitive; Windows runners are
-  not. A wrong-case path works on the developer's Windows machine and fails only
+- **Case sensitivity.** Linux runners are case-sensitive; Windows and macOS
+  runners are not. A wrong-case path works on the developer's Windows machine and fails only
   in CI, and only on the Linux job.
 
 **Steps:**
@@ -282,7 +282,8 @@ looks fine and is not:
    - **Assets match:** CI-built artifact attached with the right name and a
      plausible size, checked against the platform row above. **Linux:** the
      release build, not a debug or unstripped one. **Windows:** signed with a
-     real certificate, not unsigned or self-signed. **Android:** the filename
+     real certificate, not unsigned or self-signed. **macOS:** `spctl --assess` accepts it as
+     Notarized Developer ID. **Android:** the filename
      contains the version and does NOT contain `debug`.
 
    **A check that didn't run is not ✅.** If a tool is missing or printed
