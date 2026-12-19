@@ -41,6 +41,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:   # a run for a branch or dev-tag SHA before any PR
 
 permissions:
   contents: read
@@ -233,7 +234,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
+          version="$(node -p "require('./package.json').version ?? '')"
           if [ -z "$version" ]; then
             echo "::error::No version found in package.json. Refusing to publish."
             exit 1

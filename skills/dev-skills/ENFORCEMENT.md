@@ -355,7 +355,7 @@ the LAN URL that `curl` reached.
 
 **C2. Presented git blocks obey the gates.** A code block with a git write is
 checked exactly like A4 and A5, because presenting a command is performing it.
-A tag push or ref deletion in a presented block also needs every gate
+A tag creation or push in a presented block also needs every gate
 through RELEASE ✅, so it can't be handed over before the merge is confirmed.
 The exception is the previous release's missing tag (`RELEASE_GATES.md`,
 Gate 1, item 7): a gate-file row `Retro tag: <tag>` lets that tag's block

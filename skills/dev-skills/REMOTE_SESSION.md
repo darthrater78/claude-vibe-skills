@@ -38,7 +38,7 @@ sessions never need it. Section numbers point at `SKILL.md`.
    container's own bash. The tag-push and ref-deletion carve-out (Section 5.8)
    still hands the user a block to run on their own machine, but that block
    carries no `cd` and nothing else that varies by shell: it is plain
-   single-line `git` commands (`git fetch`, `git tag <sha>`,
+   single-line `git` commands (`git fetch`, `git tag <tag> <sha>`,
    `git push`) that run unmodified in every shell `SHELL_REFERENCE.md` lists.
    So there is no clone path to ask for and no shell to ask about — put "run
    this from your local clone" in the prose above the block and leave the block

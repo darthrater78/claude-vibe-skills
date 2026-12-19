@@ -4,6 +4,58 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2026.12.19] — 2026-12-19
+
+### Changed
+- **The model is the user's choice, subagents included.** The subagent tier
+  rule (Haiku for lookups, Sonnet for code, never above the session model) is
+  gone; §5.2 now covers every model choice.
+- **Date versions use the user's local date**, or the project's own version
+  script, not UTC. When the two differ, Gate 1 says both and uses local, so an
+  evening release west of UTC is no longer dated tomorrow.
+
+### Fixed
+- **Reference-file pass, per package.** Every CI template gains
+  `workflow_dispatch:`, which its release gate's "Run workflow" fallback and
+  pre-PR dev tags need. The Windows release's version check runs in bash, not
+  PowerShell, and the template targets .NET 10 LTS (8 is past support) with
+  `microsoft/setup-msbuild` for MSBuild. Python's test matrix drops 3.10
+  (EOL). The npm fallback token is a granular token. Cosign signs after the
+  scan gate, with a lowercased image name and an anchored identity.
+- **Wrong commands in the docs.** `git tag <tag> <sha>` (not `git tag <sha>`),
+  `v`-prefixed tags on Gitea and GitLab, re-tagging names the merge SHA, the
+  ship diagram no longer checks out and pulls, `gh release delete` goes to
+  the user, compose test stacks start and stop with their `-p` name, the
+  Gradle task is `dependencyCheckAnalyze`, and the Gitea CI wait keeps
+  waiting before any status exists.
+- **Examples that taught the bug.** The "good" HTML join now escapes, the
+  "good" SQL join limits users rather than joined rows, the Android signing
+  example shows the real debug-signed case, `EncryptedSharedPreferences`
+  (deprecated) gives way to Keystore and Tink, and a Windows `sc.exe` comment
+  no longer breaks the line.
+- **Contradictions.** Quality findings follow the finding lifecycle (a
+  "technical debt" paragraph said otherwise); C2 says tag pushes, matching
+  the check; the CI trigger advice no longer recommends `['**']`, which runs
+  twice per PR.
+- **Python and Node releases isolate their tokens.** Build, publish and
+  GitHub release are separate jobs: `npm ci` and Python build backends run
+  with read-only permissions, `dist/` or the packed tarball moves by
+  artifact, and only the publish job holds `id-token: write`. Notes added for
+  uv, Poetry, pnpm, Yarn 1 vs 2+, and GitHub Packages' `packages: write`.
+- **Smaller fixes.** Trivy's misconfig option is `image-config-scanners` (a
+  `trivy config .` step checks the Dockerfile and compose); Renovate's image
+  path is `ghcr.io/renovatebot/renovate` and Gitea needs a
+  `RENOVATE_ENDPOINT` variable; `glab release delete` takes `--yes`; a
+  missing `package.json` version no longer reads as `"undefined"`. Version
+  examples use date versions, and a few repeated pointers and history notes
+  are cut.
+- **Probe.** `gh repo view` gets the credential-stripped URL, and the skill's
+  latest version ignores pre-release tags.
+- **A runtime bumped mid-session is proven on the evidence line.** Gate 3 now
+  prints the version in the same call as the test or build evidence, and
+  restarts anything the session started on the old runtime, since a version
+  manager install can stay off later calls' `PATH`.
+
 ## [2026.11.03] — 2026-11-03
 
 ### Fixed

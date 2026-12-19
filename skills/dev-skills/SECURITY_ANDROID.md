@@ -21,7 +21,7 @@ language-general patterns are in `SECURITY_REFERENCE.md`.
 - Intent security: validate all data from incoming Intents — they are external input;
   use explicit Intents for internal communication; never put secrets in Intent extras
 - Storage: never store secrets in SharedPreferences (plaintext XML) — use
-  EncryptedSharedPreferences or Android Keystore; never write sensitive data to
+  Android Keystore (with Tink for data; `EncryptedSharedPreferences` is deprecated); never write sensitive data to
   external storage (world-readable before API 29)
 - Network: use Network Security Config for certificate pinning; never override
   `onReceivedSslError` to proceed on errors
@@ -168,12 +168,12 @@ webView.webViewClient = object : WebViewClient() {
 ## Android — APK signing
 
 ```groovy
-// bad — no signing config, Gradle uses debug keystore by default
+// bad — release signed with the debug keystore
 android {
     buildTypes {
         release {
             minifyEnabled true
-            // no signingConfig — APK is signed with ~/.android/debug.keystore
+            signingConfig signingConfigs.debug  // ~/.android/debug.keystore; no signingConfig at all gives an unsigned APK
         }
     }
 }

@@ -92,12 +92,6 @@ These rules apply as code is written, not just during Gate 3 scans.
 - XSS: no `innerHTML` with user data — use `textContent` or DOMPurify
 - Open redirect: allowlist redirect targets, never `res.redirect(req.query.url)` raw
 
-**Platform-specific:** loaded on demand alongside this file, based on the
-detected project environment (`WORKFLOW_REFERENCE.md`, Step 1) — Windows
-(`SECURITY_WINDOWS.md`), Linux/containers (`SECURITY_LINUX.md`), Android
-(`SECURITY_ANDROID.md`). Each covers rules and bad/good examples specific to
-that platform only.
-
 **Cross-platform:**
 - File permissions: `0o600`/`chmod` on Unix, `icacls` owner-only on Windows
 - Path validation: reject UNC paths, reject Windows reserved names, check traversal
@@ -241,15 +235,6 @@ const allowed = ["/dashboard", "/profile", "/settings"];
 const target = allowed.includes(req.query.returnUrl) ? req.query.returnUrl : "/";
 res.redirect(target);
 ```
-
----
-
-## Platform-specific patterns
-
-Bad/good code examples for Windows, Linux, and Android security patterns live
-in `SECURITY_WINDOWS.md`, `SECURITY_LINUX.md`, and `SECURITY_ANDROID.md`
-respectively — loaded alongside this file once project environment detection
-(`WORKFLOW_REFERENCE.md`, Step 1) identifies the platform.
 
 ---
 

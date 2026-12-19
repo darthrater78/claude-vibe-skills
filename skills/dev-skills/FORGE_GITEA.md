@@ -51,11 +51,11 @@ pass** (§2, "Absence of a verdict"). Check the runner first.
 **The CI wait, as one chained call** (needs `jq`):
 
 ```bash
-s=pending; for i in $(seq 1 90); do s=$(curl -n -sS "$A/commits/$sha/status" | jq -r '.state + (if (.statuses|length)==0 then "-empty" else "" end)'); [ "$s" = pending ] || [ "$s" = pending-empty ] || break; sleep 20; done; echo "ci=$s"; [ "$s" = success ]
+s=pending; for i in $(seq 1 90); do s=$(curl -n -sS "$A/commits/$sha/status" | jq -r '.state + (if (.statuses|length)==0 then "-empty" else "" end)'); [ "$s" = pending ] || [ "$s" = pending-empty ] || [ "$s" = -empty ] || break; sleep 20; done; echo "ci=$s"; [ "$s" = success ]
 ```
 
-The tag is created from the confirmed merge SHA with plain `git tag <V>
-<sha> && git push origin <V>` (`SHIP_REFERENCE.md`, step 3), which is asked.
+The tag is created from the confirmed merge SHA with plain `git tag v<V>
+<sha> && git push origin v<V>` (`SHIP_REFERENCE.md`, step 3), which is asked.
 **`tea releases create` on a tag that doesn't exist creates it**, so on the
 manual path push the tag first and create the release on it: that keeps the
 tag a separate, asked step.

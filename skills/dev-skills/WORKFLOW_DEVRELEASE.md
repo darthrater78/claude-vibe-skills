@@ -2,7 +2,7 @@
 
 Loaded on demand by the dev-skills skill, alongside `WORKFLOW_REFERENCE.md`,
 **only when the user wants a pre-release build from a feature branch (a
-`v1.2.3-dev.1` tag, which brings the README dev-build banner) or wants a
+`v2026.10.19-dev.1` tag, which brings the README dev-build banner) or wants a
 container image signed with Cosign**. The
 workflow selection and audit procedures, the review checklist and the template
 best practices stay in `WORKFLOW_REFERENCE.md`.
@@ -91,7 +91,7 @@ release workflow:
    ```
 
 **When suggesting workflows to the user,** ask whether they want dev release
-support as part of the [Step 3 questions](#step-3--ask-all-questions-in-one-turn).
+support as part of the Step 3 questions (`WORKFLOW_REFERENCE.md`).
 If yes, include the pre-release modifications in the generated workflow.
 
 ### README banner for the current dev build — required
@@ -130,25 +130,12 @@ tag block until it is there (`RELEASE_GATES.md`, Gate 1, item 8).
 
 ## Advanced: container image signing with Cosign
 
-**What this does:** Cosign signs your Docker image with a cryptographic
-signature that proves it came from your CI pipeline. Anyone pulling the image
-can verify it was built by GitHub Actions, not tampered with, and came from
-your repository. Think of it like a wax seal on a letter — it doesn't change
-the contents, but it proves who sent it.
-
-**When to use it:**
-- You publish Docker images that others depend on
-- Your organization requires supply-chain provenance
-- You want to follow SLSA (Supply-chain Levels for Software Artifacts) best
-  practices
-
-**Not needed when:**
-- The image is only used internally by your own team
-- You're just getting started and want to keep things simple (you can always
-  add signing later)
+Cosign signs the image so anyone pulling it can verify this repo's CI built
+it. Offer it for images others depend on, or where provenance is required;
+an image only your own team uses doesn't need it.
 
 To add signing to a Docker release workflow, add these steps after the
-`Build and push` step:
+`Scan image (gate)` step, so nothing unscanned is signed:
 
 ```yaml
       # --- Optional: sign the container image with Cosign ---
@@ -164,7 +151,7 @@ To add signing to a Docker release workflow, add these steps after the
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
-          cosign sign --yes "ghcr.io/${GITHUB_REPOSITORY}@${DIGEST}"
+          cosign sign --yes "ghcr.io/${GITHUB_REPOSITORY,,}@${DIGEST}"
 ```
 
 **Required changes when adding signing:**
@@ -175,7 +162,7 @@ To add signing to a Docker release workflow, add these steps after the
 **How users verify the signature:**
 ```bash
 cosign verify \
-  --certificate-identity-regexp "https://github.com/OWNER/REPO" \
+  --certificate-identity-regexp "^https://github\.com/OWNER/REPO/\.github/workflows/release\.yml@refs/tags/" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   ghcr.io/OWNER/REPO:TAG
 ```

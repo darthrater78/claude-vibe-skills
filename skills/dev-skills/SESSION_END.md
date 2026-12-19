@@ -87,9 +87,7 @@ dies with the container. The user can override either way.
 
 ## Token impact estimate
 
-**Fires at every session-end checkpoint (Section 8) and on request** ("how did
-we do?"). The only skip condition is the one gates use: the session modified no
-tracked file. "This felt like a small task" is *not* a skip condition.
+When it fires: `SKILL.md` §5.7.
 
 It is approximate: Claude sees no billing data, so the header points at where
 the user can. Build it from what each turn added (files loaded, tool output),

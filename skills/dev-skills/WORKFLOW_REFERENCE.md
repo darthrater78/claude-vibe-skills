@@ -66,7 +66,7 @@ session start detects workflows that exist but may have issues — read every
      scripts, no `set -euo pipefail` in multi-line run blocks (report-only
      steps exempt, Reliability), no artifact
      verification after upload, CI trigger is a bare `push:` (also matches tag
-     pushes — runs the suite twice on release) instead of `branches: ['**']`,
+     pushes — runs the suite twice on release) instead of a branch filter,
      no `lint-workflows.yml` for a repo with multiple workflow files, a
      release job re-running a check (lint, shellcheck, full suite) the gate
      job already required CI to have passed for that exact commit, a Gradle
@@ -141,15 +141,6 @@ session start detects workflows that exist but may have issues — read every
 When a project needs a workflow, **detect the environment first, then ask all
 questions in a single turn.** Do not drip-feed questions across multiple
 exchanges — the user should be able to answer everything at once.
-
-### Step 0 — Determine whether code blocks need a `cd`
-
-Presented blocks never carry a `cd`, in any session: every block assumes the
-user's terminal is already in the repo, and its label names where to run it
-(`SHELL_REFERENCE.md`, "Every presented block"). Don't ask for a clone path.
-This applies to every code block produced by this reference file: presented
-git commands, workflow file creation commands, and any other terminal
-instructions.
 
 ### Step 1 — Detect the project environment
 
@@ -234,8 +225,8 @@ relevant questions batched together.
 
 **Remember answers for the repo.** Once the user answers whether artifacts
 should be attached, commit that decision to the CLAUDE.md or project
-configuration so it is not asked again. Use the `import-memory` skill or
-write the decision to `.claude/settings.json` project memory.
+configuration so it is not asked again. Never `.claude/settings.json`: that is
+Claude Code's settings file, not memory.
 
 ### Step 4 — Generate, validate, and present
 
@@ -525,15 +516,18 @@ and match the patterns already used in this repo's own workflows.
   **Exempt: a report-only step** (a scheduled audit writing to the job
   summary) uses `set -uo pipefail` without `-e`, under a comment saying it
   reports and never fails.
-- **`branches: ['**']`, not a bare `push:`, on the CI trigger.** A bare
-  `push:` also matches a tag push — which is exactly what the release
-  workflow's tag trigger fires on — so tagging a commit CI already passed on
-  the branch push runs the whole suite a second time against nothing new:
+- **Branch-filtered `push:`, plus `workflow_dispatch:`, on the CI trigger.**
+  A bare `push:` also matches a tag push, so tagging a commit CI already
+  passed runs the whole suite again; `['**']` runs it twice for each PR. A
+  branch or dev tag that needs a run before any PR uses the dispatch
+  (`GATE_REFERENCE.md`, Gate 2):
   ```yaml
   on:
     push:
-      branches: ['**']   # not just `push:` — that also matches tag pushes
+      branches: [main, master]   # not bare `push:` (tags) or '**' (twice per PR)
     pull_request:
+      branches: [main, master]
+    workflow_dispatch:
   ```
 - **Job-level change detection — required: a docs-only change never runs
   a job that builds, tests or lints the project's code.** Exempt: jobs that
@@ -652,17 +646,9 @@ Two topics have their own file, loaded only when they come up:
 
 ## Integration with the gate reference files
 
-This reference file supports the workflow detection in `SESSION_START.md`
-(step 6) and Gate 6 (`SHIP_REFERENCE.md`). When the skill detects a missing
-workflow:
-
-1. **Load this file** (`WORKFLOW_REFERENCE.md`)
-2. **Run the detection procedure** (Step 1 above)
-3. **Ask all questions in one turn** (Step 3 above)
-4. **Generate the workflow** from the matching template file, adapted with the
-   user's answers
-5. **Validate the generated workflow** against every item of the
-   [workflow review checklist](#workflow-review-checklist) below
+A missing workflow found at session start (`SESSION_START.md`, step 6) or
+Gate 6 runs Steps 1–3 above, generates from the matching template, and
+validates the result against every item of the checklist below.
 
 ### Workflow review checklist
 

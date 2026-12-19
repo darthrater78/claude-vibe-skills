@@ -23,6 +23,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:   # a run for a branch or dev-tag SHA before any PR
 
 permissions:
   contents: read
@@ -63,7 +64,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'   # newest settled LTS line: endoflife.date/api/dotnet.json
 
       - name: Restore dependencies
         run: dotnet restore
@@ -176,6 +177,7 @@ jobs:
           persist-credentials: false
 
       - name: Verify tag matches the version in the tagged commit
+        shell: bash
         env:
           TAG: ${{ github.ref_name }}
         run: |
@@ -195,7 +197,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'   # newest settled LTS line: endoflife.date/api/dotnet.json
 
       - name: Build release
         run: dotnet publish --configuration Release --output ./publish
@@ -253,7 +255,7 @@ jobs:
 ```
 
 **Adaptation notes:**
-- For MSBuild: replace `dotnet` steps with `msbuild` and `Add-MsbuildToPath`
+- For MSBuild: replace `dotnet` steps with `msbuild`, set up by `microsoft/setup-msbuild` (SHA-pinned)
 - For InnoSetup: add `iscc` compilation step after build
 - For code signing: add certificate import step using `secrets.SIGNING_CERT`
   and `signtool sign` — never check signing certificates into the repo

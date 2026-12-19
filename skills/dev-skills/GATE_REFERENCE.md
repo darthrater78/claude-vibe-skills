@@ -16,7 +16,7 @@ rules in `SESSION_START.md` ("Write the gate state file").
 
 ```
 git ls-remote --tags origin              # all tags
-git ls-remote --tags origin v1.2.3       # one tag
+git ls-remote --tags origin v2026.10.19       # one tag
 git ls-remote --heads origin             # all branches
 git ls-remote --heads origin main        # one branch
 ```
@@ -296,12 +296,12 @@ After security passes, check:
 Show what was checked:
 
 > ✅ **DOCS GATE PASSED**
-> - Version history: v1.2.3 entry added with date and changes
+> - Version history: v2026.10.19 entry added with date and changes
 > - New features: [list any docs updated]
 > - Removed features: [list any stale refs cleaned up, or "none"]
 > - Architecture/tables: [updated / no changes needed]
 > - Internal consistency: [README descriptions match source of truth, or list fixes]
-> - Compose quickstart: [matches the standard at v1.2.3 / N/A, not Docker]
+> - Compose quickstart: [matches the standard at v2026.10.19 / N/A, not Docker]
 > - README visuals: [retaken N, unchanged M · quick start re-walked · DESIGN.md current / N/A, no UI]
 
 If documentation is missing or stale:
@@ -310,7 +310,7 @@ If documentation is missing or stale:
 > The following documentation issues must be resolved:
 > - [specific issue, e.g. "README still references feature X which was removed"]
 > - [specific issue, e.g. "README calls Gate 6 'Push' but it was renamed to 'Ship'"]
-> - [specific issue, e.g. "No version history entry for v1.2.3"]
+> - [specific issue, e.g. "No version history entry for v2026.10.19"]
 >
 > Fixing now...
 

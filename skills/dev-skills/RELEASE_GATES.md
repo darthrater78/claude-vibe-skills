@@ -24,8 +24,10 @@ No build starts until versioning is resolved.
    any shipped `compose.yaml` is a version reference** (`SKILL.md` §10). It is
    bumped with the rest, and `latest` there is a gate failure.
 3. Every version reference must show the same version: the new one from item 4.
-4. **Date versions, not semver.** The version is the UTC date of the bump,
-   `YYYY.MM.DD`. A second release on the same date is `-2`, then `-3`: count
+4. **Date versions, not semver.** The version is the user's local date of
+   the bump (or what the project's own version script gives), `YYYY.MM.DD`.
+   When the UTC date differs, say both and use local unless the user says
+   otherwise. A second release on the same date is `-2`, then `-3`: count
    that date's tags in `git ls-remote --tags origin`. Tags are `v<version>`.
    **Strict-semver projects** (the version lives in `package.json`,
    `Cargo.toml`, `pyproject.toml`/`setup.cfg`, or a Docker image tagged with
@@ -63,13 +65,13 @@ No build starts until versioning is resolved.
    exactly how two and three versions go missing in a row:
 
    > 🚫 **VERSION GATE BLOCKED — the previous release never shipped.**
-   > v1.2.2 is in the changelog and on the default branch, but has no tag on
+   > v2026.10.12 is in the changelog and on the default branch, but has no tag on
    > the remote. Gate 6 did not complete for it — most often a tag push that
    > came back `403` (Section 5.8) or a session that ended between merge and
    > tag.
    >
    > Finish it before bumping: tag its merge commit and let the release
-   > publish, or state explicitly that v1.2.2 is being abandoned and why.
+   > publish, or state explicitly that v2026.10.12 is being abandoned and why.
 
    Retroactively tagging is usually a one-liner — find the merge commit that
    bumped `VERSION` to that release (`git log --oneline -- VERSION`) and tag it.
@@ -99,8 +101,8 @@ If any check fails:
 > - [e.g. "MainWindow.xaml still shows v1.0.0 in the title bar"]
 > - [e.g. "package.json missing repository field"]
 > - [e.g. "About dialog has repo link but no release notes link"]
-> - [e.g. "README top section has no link to the v1.2.3 release notes"]
-> - [e.g. "v1.2.2 has no git tag — needs retroactive tagging"]
+> - [e.g. "README top section has no link to the v2026.10.19 release notes"]
+> - [e.g. "v2026.10.12 has no git tag — needs retroactive tagging"]
 >
 > Current version: [version or "none found"]
 > Version for this build: [computed per item 4]
@@ -164,7 +166,7 @@ Execution (merge, tag, publish) happens in Gate 6.
 
    > 📝 **PR created — review before shipping:**
    >
-   > **v1.2.3**
+   > **v2026.10.19**
    > - [change 1 from this session]
    > - [change 2 from this session]
    >

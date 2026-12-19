@@ -23,7 +23,7 @@ language-general patterns are in `SECURITY_REFERENCE.md`.
 - Services: never run as `SYSTEM` — use dedicated service accounts, gMSA where available;
   always quote `binPath=` (an unquoted `C:\Program Files\...` path is a privesc)
 - Code signing: sign with Authenticode, never bypass execution policy
-- Path hazards: reject reserved names (`CON`, `PRN`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`),
+- Path hazards: reject reserved names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`),
   handle MAX_PATH, account for case insensitivity
 
 ---
@@ -146,7 +146,8 @@ sc.exe create MyService binPath= C:\Program Files\MyApp\svc.exe obj= LocalSystem
 
 :: good — least-privileged virtual account, quoted binary path
 sc.exe create MyService binPath= "\"C:\Program Files\MyApp\svc.exe\"" obj= "NT SERVICE\MyService" start= auto
-sc.exe sdshow MyService   :: confirm no unprivileged principal can reconfigure the service
+rem confirm no unprivileged principal can reconfigure the service
+sc.exe sdshow MyService
 ```
 
 ---

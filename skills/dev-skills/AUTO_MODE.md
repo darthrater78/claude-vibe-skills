@@ -63,7 +63,7 @@ third becomes the pre-tag report below.
 
 > **Ready to commit — this is the one approval for the release.**
 >
-> **Version:** 2026.10.19 → 2026.10.23 (today's UTC date; no breaking change)
+> **Version:** 2026.10.19 → 2026.10.23 (today's date; no breaking change)
 > **Commit:** `feat(skill): add semi-autonomous mode`
 > **Changes:** [files, line counts, what each does]
 > **Gates:** 🔢 ✅ · 🔨 ✅ · 🔒 ✅ 0 Critical / 0 High · 📄 ✅ · 📦 ⬜ · 🚀 ⬜
@@ -222,7 +222,7 @@ What changes is only the execution:
 | Commit | presented | Claude runs it |
 | Branch push | presented (executed in a container) | Claude runs it |
 | PR create | presented | Claude runs it, then watches CI only once `gh run list --commit <full SHA>` lists a run ("no checks reported" means not started) |
-| Release notes approval | separate ask (Gate 5, step 6) | folded into checkpoint 1 |
+| Release notes approval | separate ask (Gate 5, steps 7–8) | folded into checkpoint 1 |
 | PR merge | presented | Claude runs it, after the merge-confirmation checks — without `--delete-branch` |
 | Pre-ship confirmation | separate "type ship" (Gate 6) | **checkpoint 2 — the full pre-tag report, handed over with the block** |
 | Tag + tag push | **the user's, in every environment** | **the user's, in every environment** |
@@ -245,7 +245,7 @@ performs before `git tag`: read the version out of the merged commit, compare it
 to the tag being created, and stop if they differ.
 
 **Pre-release tags are handed over the same way.** A dev, alpha, beta, or rc
-tag (`v1.2.3-dev.1` — `WORKFLOW_DEVRELEASE.md`) is a tag push, so
+tag (`v2026.10.19-dev.1` — `WORKFLOW_DEVRELEASE.md`) is a tag push, so
 both modes hand it to the user, with the pre-tag report above it in this one.
 What it is *not* is a shortcut around the track rules: a pre-release tag still publishes an artifact,
 so it is a release sequence with all six gates, not a work commit. The one thing

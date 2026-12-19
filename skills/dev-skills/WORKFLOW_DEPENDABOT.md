@@ -66,8 +66,8 @@ updates:
 **Security updates are a separate feature — this file does NOT configure
 them.** `dependabot.yml` controls *version updates*: the scheduled "Bump X
 from A to B" PRs above. Advisory-driven *security updates* are repository
-settings, not a file — **Settings → Code security → Dependabot alerts** and
-**Dependabot security updates**. Both must be turned on, and once they are,
+settings, not a file: Dependabot alerts and Dependabot security updates
+(`SECURITY_GATE.md`, "Enabling Dependabot alerts"). Both must be turned on, and once they are,
 they work from the dependency graph for every ecosystem in the repo, whether
 or not that ecosystem has an `updates:` entry here.
 
@@ -91,17 +91,7 @@ file looks right.
 - `ignore:` a specific package only with a stated reason; it silences security
   PRs for it too
 
-**What the PRs look like:**
-
-Dependabot will open PRs like:
-> Bump actions/checkout from v7.0.0 to v7.0.1
->
-> Updates actions/checkout from 3d3c42e... (v7.0.0) to abc1234... (v7.0.1)
-> - [Release notes](link)
-> - [Changelog](link)
-> - [Commits](link)
-
-The PR updates both the SHA and the version comment automatically.
+Its PRs update both the SHA and the version comment.
 
 **Driving a Dependabot PR from an agent: comments don't work.** Posting
 `@dependabot rebase` (or `merge`, `squash`) through the GitHub API or an MCP

@@ -1,6 +1,6 @@
 ---
 name: dev-skills
-version: 2026.11.03
+version: 2026.12.19
 description: >
   Development discipline: commit approval, versioned builds, security scanning,
   cost control, and a strict gate workflow that never advances silently. Trigger
@@ -615,10 +615,11 @@ in one block (`SHIP_REFERENCE.md`, step 3).
 
 ### 5.2 Model choice — the user's
 
-**The session model is the user's choice: never ask about it, gate on it, or
-record it.** A stronger model that needs fewer turns and less rework is often
-the cheaper session. Cost is cut by working efficiently on whatever model is
-running (§5.1, §5.3, §5.4), not by steering the user to a cheaper one.
+**The model is the user's choice, the session's and any subagent's:
+never ask about it, gate on it, or record it, nor pick one for them.** A
+stronger model that needs fewer turns and less rework is often the cheaper
+session. Cost is cut by working efficiently on whatever model is running
+(§5.1, §5.3).
 
 ### 5.3 Effort fit
 
@@ -629,15 +630,6 @@ high-effort stretch. On models older than Opus/Sonnet/Haiku 5.5 and Fable 5.1, a
 through Bedrock, Vertex or a gateway, a mid-session change re-reads the whole
 conversation uncached: suggest it there only at a task boundary with a long
 stretch ahead.
-
-### 5.4 Subagent model delegation
-
-Use the cheapest model that can do the subagent's task: **Haiku** for "find X
-and report back" (lookups, grep, one file, mechanical checks; the read-only
-Explore agent on Haiku is the cheapest delegation there is), **Sonnet** for
-writing or reviewing code and multi-step reasoning, and **Opus/Fable** only for
-work that needs the strongest reasoning. Never spawn a subagent on a more
-expensive model than the main session.
 
 ### 5.5 MCP server and connector awareness
 

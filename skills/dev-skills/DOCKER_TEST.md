@@ -77,7 +77,7 @@ label do.
 - **Passed to the variables the app actually reads for its login.** Find them
   in the Dockerfile `ENV`, the compose file, `.env.example`, or the docs; never
   guess a name. For compose, set them on the command line
-  (`TEST_USER=… TEST_PASS=… docker compose up -d`) for a compose file that
+  (`TEST_USER=… TEST_PASS=… docker compose -p dev-skills-test-<name> up -d`) for a compose file that
   interpolates them. A compose file with credentials written into it is a
   Gate 3 finding (hardcoded secret), not something to work around.
 - **Reachable on the network, always.** The user tests from other machines
@@ -156,7 +156,7 @@ from memory.
 Gate 2's "prove a never-run release step" check (`GATE_REFERENCE.md`), or for
 any other Gate 2 testing — is a running resource, not a fire-and-forget check. Stop and remove
 it after the commit it verified is submitted, or immediately if the user
-declines to try it: `docker stop <name>` (or `docker compose down` for a
+declines to try it: `docker stop <name>` (or `docker compose -p dev-skills-test-<name> down` for a
 compose stack), then `docker rm <name>` if it wasn't started with `--rm`.
 Before the session ends (`SKILL.md` Section 8) or this gate closes, `docker ps` to
 confirm nothing test-related is still running. Its credentials go with it.

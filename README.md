@@ -7,9 +7,9 @@ say-so, doesn't ship without walking the gates, and can't quietly skip either.
 🔢 VERSION  →  🔨 BUILD  →  🔒 SECURITY  →  📄 DOCS  →  📦 RELEASE  →  🚀 SHIP
 ```
 
-**[⬇ Download `dev-skills.skill`](../../releases/latest/download/dev-skills.skill)** — current version `v2026.11.03`
+**[⬇ Download `dev-skills.skill`](../../releases/latest/download/dev-skills.skill)** — current version `v2026.12.19`
 
-[GitHub repo](https://github.com/darthrater78/claude-vibe-skills) · [Release notes for v2026.11.03](https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.11.03)
+[GitHub repo](https://github.com/darthrater78/claude-vibe-skills) · [Release notes for v2026.12.19](https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.12.19)
 
 ---
 
@@ -282,8 +282,8 @@ The skill activates on its trigger phrases ("ship it", "commit", "audit",
 
 No build starts until every version file (`package.json`, `pyproject.toml`,
 `VERSION`, …) carries the same new version and includes the repository URL.
-**Versions are dates**, computed rather than asked: the UTC date of the bump,
-`2026.10.19`, then `2026.10.19-2` for a second release that day. Projects whose
+**Versions are dates**, computed rather than asked: your local date of the
+bump, `2026.10.19`, then `2026.10.19-2` for a second release that day. Projects whose
 tooling requires strict semver (npm, Cargo, Python packaging, Docker semver
 tags) use `2026.1019.0`, `2026.1019.1`. A breaking change is called out at
 the top of the changelog entry instead of in the number. Greps the
@@ -520,7 +520,7 @@ release-notes review fold in here, presented together:
 ```
 Ready to commit — this is the one approval for the release.
 
-Version:  2026.10.19 → 2026.10.23 (today's UTC date; no breaking change)
+Version:  2026.10.19 → 2026.10.23 (today's date; no breaking change)
 Commit:   feat(skill): add semi-autonomous mode
 Changes:  SKILL.md +118, GATE_REFERENCE.md +96, README.md +54 …
 Gates:    🔢 ✅ · 🔨 ✅ · 🔒 ✅ 0 Critical / 0 High · 📄 ✅ · 📦 ⬜ · 🚀 ⬜
@@ -819,14 +819,12 @@ release breaks.
 
 **Automatic — these fire on their own:**
 
-- **Model is your choice** — no model question or gate; savings come from
+- **Model is your choice**, for the session and any subagent: no model
+  question, gate or tier rule; savings come from
   how the session is worked (bounded output, minimal context, fewer turns)
 - **Effort fit** — recommends `/effort` changes when the task doesn't match the
   level, and only at a task boundary where the change would re-read the
   conversation (older models, Bedrock, Vertex, gateways)
-- **Subagent model delegation** — when spawning subagents, uses the cheapest
-  model tier that fits the task (Haiku for lookups, Sonnet for code, Opus/Fable
-  only for the hardest reasoning)
 - **MCP awareness** — identifies unused MCP servers adding token overhead and
   gives the `/mcp disable <server>` command for each one, at session start.
   Later in a session it says what disabling costs: removing loaded tools
@@ -972,7 +970,7 @@ The skill uses tiered loading to keep token costs down:
 | `WORKFLOW_LINUX.md` | ~7KB | Workflow help, only when environment detection matches a Linux application — the binary/.deb/.rpm/AppImage template |
 | `WORKFLOW_HOMEASSISTANT.md` | ~6KB | Workflow help, only when environment detection matches Home Assistant/HACS — the integration template |
 | `WORKFLOW_SCRIPTS.md` | ~7KB | Workflow help, only when environment detection matches a script collection — the shell/PowerShell/Python-scripts template |
-| `WORKFLOW_ANDROID.md` | ~9KB | Workflow help, only when environment detection matches Android — the Gradle/APK/AAB template |
+| `WORKFLOW_ANDROID.md` | ~12KB | Workflow help, only when environment detection matches Android — the Gradle/APK/AAB template |
 | `WORKFLOW_HYBRID.md` | ~13KB | Workflow help, only when environment detection matches a Capacitor/Ionic hybrid app — npm build, `cap sync`, then the signed APK |
 | `WORKFLOW_PYTHON.md` | ~8KB | Workflow help, only when environment detection matches a Python package — the PyPI template |
 | `WORKFLOW_NODEJS.md` | ~8KB | Workflow help, only when environment detection matches Node.js — the npm template |
@@ -1046,6 +1044,11 @@ How this repo is built with regard to security, and what has changed.
 
 ### Changes
 
+- **2026-12-19 (2026.12.19):** the model is your choice for subagents too
+  (the tier rule is gone); date versions use your local date, not UTC; a
+  runtime bumped mid-session is proven on the evidence line. A pass over
+  every reference file fixed wrong commands, a Windows release step that ran
+  bash in PowerShell, an EOL .NET pin, and examples that taught bugs.
 - **2026-11-03 (2026.11.03):** the compose check for `network_mode: host`
   looked only at a file's last service and skipped test stacks entirely, so
   an unapproved host-network service could start. Every service is checked
@@ -1129,4 +1132,4 @@ platform security, and lower token costs via tiered loading.
 
 ## Version
 
-`v2026.11.03` — see [CHANGELOG.md](CHANGELOG.md) for the full history.
+`v2026.12.19` — see [CHANGELOG.md](CHANGELOG.md) for the full history.
