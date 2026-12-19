@@ -145,8 +145,9 @@ def run(mode: str, payload: dict, env: dict | None = None) -> str:
     return "allow"
 
 
-def header_fallback(payload: dict) -> str:
-    """Run the PreToolUse command from SKILL.md's header with the checks file missing."""
+def header_fallback(payload: dict, root: str | None = None) -> str:
+    """Run the PreToolUse command from SKILL.md's header with CLAUDE_PLUGIN_ROOT
+    at root, by default an empty folder, so the checks file is missing."""
     lines, on, cmd = open(SKILL_MD, encoding="utf-8").read().split("\n"), False, []
     for i, ln in enumerate(lines):
         if ln.startswith("  PreToolUse:"):
@@ -159,11 +160,20 @@ def header_fallback(payload: dict) -> str:
                     break
                 cmd.append(x.strip())
             break
-    empty = tempfile.mkdtemp(prefix="dsk-empty-")
-    e = dict(os.environ, CLAUDE_PLUGIN_ROOT=empty)
+    e = dict(os.environ, CLAUDE_PLUGIN_ROOT=root or tempfile.mkdtemp(prefix="dsk-empty-"), TMPDIR=TMP)
     p = subprocess.run(["bash", "-c", " ".join(cmd)], input=json.dumps(payload), capture_output=True,
                        text=True, env=e, timeout=20)
     return {0: "allow", 2: "block"}.get(p.returncode, f"error:{p.returncode}:{p.stderr}")
+
+
+def layout(nested: bool) -> str:
+    """A CLAUDE_PLUGIN_ROOT holding the checks: hand-installed (<root>/checks) or
+    synced from claude.ai (<root>/skills/dev-skills/checks, no shortcut at the top)."""
+    root = tempfile.mkdtemp(prefix="dsk-root-")
+    where = os.path.join(root, "skills", "dev-skills") if nested else root
+    os.makedirs(where, exist_ok=True)
+    os.symlink(os.path.dirname(ENFORCE), os.path.join(where, "checks"))
+    return root
 
 
 def bash(cmd: str, gates: str | None = GATES_ALL, **kw: str) -> str:
@@ -907,6 +917,8 @@ CASES = [
     ("C3 labeled read block still checked", lambda: stop("### ▶️ RUN THIS — check\n```bash\ngit status\n```\n"), "block"),
     ("C declined ok", lambda: stop("http://127.0.0.1:1", gates=GATES_DECLINED), "allow"),
     # --- header fallback (checks file missing): only Bash git/gh/docker and GitHub MCP tools stop
+    ("header finds checks, hand-installed layout", lambda: header_fallback({"tool_name": "Bash", "cwd": repo(GATES_ALL), "tool_input": {"command": "git status"}}, layout(False)), "allow"),
+    ("header finds checks, claude.ai synced layout", lambda: header_fallback({"tool_name": "Bash", "cwd": repo(GATES_ALL), "tool_input": {"command": "git status"}}, layout(True)), "allow"),
     ("fallback bash git blocked", lambda: header_fallback({"tool_name": "Bash", "tool_input": {"command": "git status"}}), "block"),
     ("fallback bash docker blocked", lambda: header_fallback({"tool_name": "Bash", "tool_input": {"command": "cd /x && docker ps"}}), "block"),
     ("fallback PowerShell git blocked", lambda: header_fallback({"tool_name": "PowerShell", "tool_input": {"command": "git push"}}), "block"),

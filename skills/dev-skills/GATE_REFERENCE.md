@@ -160,6 +160,7 @@ means a new artifact.
 |---|---|
 | **Local, Linux host** (Linux Terminal, WSL) | Built here: Docker image, `.exe`, `.apk`, binary |
 | **Local, Windows host** (PowerShell, Git Bash) | Built here: `.exe`, `.apk`. Docker only if `docker info` answers; otherwise from CI, as in the next row |
+| **Local, macOS host** (macOS Terminal) | Built here: `.app`/`.dmg`, `.apk`, binary; Docker if `docker info` answers. A macOS app on any other host comes from CI, as in the next row |
 | **Remote container or Termux** | Built by CI from the PR head commit: a PR build workflow that uploads it (`actions/upload-artifact`; a Docker image as a `docker save` tarball artifact or pushed with a `pr-<number>` tag), or a pre-release tag the user pushes (`WORKFLOW_DEVRELEASE.md`). Give the user the link to that run's artifact or the pre-release |
 
 **No way to produce one is a blocked merge, not a skipped step.** If CI has no

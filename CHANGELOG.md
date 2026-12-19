@@ -4,6 +4,45 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2026.12.19-2] — 2026-12-19
+
+### Added
+- **macOS platform files.** `SECURITY_MACOS.md` holds the macOS rules and
+  examples: Developer ID signing with the Hardened Runtime, notarization and
+  stapling, no "disable Gatekeeper" install steps, least-privilege
+  entitlements, Keychain over `UserDefaults`, `SMAppService` and XPC caller
+  checks, launchd, dylib hijacking, `osascript` injection, TCC, installers and
+  signed updates. Gate 3 and audit mode load it when detection matches macOS,
+  and `SKILL.md` §4.2 lists it with the other platforms.
+- **`WORKFLOW_MACOS.md`, the macOS app template.** CI builds and tests with
+  `xcodebuild` on `macos-latest`, leaving change detection and the release gate
+  on Ubuntu (macOS minutes bill at 10×). The release imports the Developer ID
+  certificate into a throwaway keychain, archives, verifies the signature and
+  refuses `get-task-allow`, then notarizes the `.dmg`, fails unless the result
+  is `Accepted`, staples it and attaches it. `WORKFLOW_REFERENCE.md`'s
+  detection table has a macOS app row.
+- **macOS in Gates 2 and 6.** Gate 6's platform table has a macOS column
+  (runner, build, artifact, signing secrets, ship failure: ad-hoc signed, not
+  notarized or not stapled), and its asset check runs `spctl --assess`. Gate 2's
+  test-artifact table has a macOS host row: a macOS app built on any other
+  host comes from CI.
+
+- **Swift dependencies are audited and watched.** Gate 3's audit table runs
+  `osv-scanner` over a committed `Package.resolved`, and `dependabot.yml`
+  gets a `swift` entry, which covers Xcode-managed packages too.
+
+### Fixed
+- **Enforcement checks run on a copy synced from claude.ai again.** There
+  `CLAUDE_PLUGIN_ROOT` is the plugin's top folder and the checks sit under
+  `skills/dev-skills/checks/`, so the hooks found no checks file and blocked
+  every git, gh and docker command. The hooks now try `checks/`, then
+  `skills/dev-skills/checks/`. Proven in headless Claude Code 2.1.353 against
+  the old hooks as a control; two new tests run the header on both layouts.
+
+### Changed
+- **An Xcode `MARKETING_VERSION` counts as strict semver** at Gate 1
+  (`YYYY.MMDD.N`), since `CFBundleShortVersionString` takes integers only.
+
 ## [2026.12.19] — 2026-12-19
 
 ### Changed

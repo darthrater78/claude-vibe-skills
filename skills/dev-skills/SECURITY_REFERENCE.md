@@ -5,8 +5,9 @@ scan) and audit mode. It contains rules and bad/good code examples for
 cross-platform and language-general security patterns. Use these to
 pattern-match against code being reviewed.
 
-Windows, Linux, and Android patterns live in their own files
-(`SECURITY_WINDOWS.md`, `SECURITY_LINUX.md`, `SECURITY_ANDROID.md`) and are
+Windows, macOS, Linux, and Android patterns live in their own files
+(`SECURITY_WINDOWS.md`, `SECURITY_MACOS.md`, `SECURITY_LINUX.md`,
+`SECURITY_ANDROID.md`) and are
 loaded alongside this one only when project environment detection
 (`WORKFLOW_REFERENCE.md`, Step 1) matches that platform.
 
@@ -17,7 +18,8 @@ loaded alongside this one only when project environment detection
 On "audit my project", "scan this codebase", "security review", or "check my
 code", `SKILL.md` §9): with this file loaded, also read `QUALITY_REFERENCE.md` and every
 platform file the project matches (`WORKFLOW_REFERENCE.md` Step 1 signals):
-`SECURITY_WINDOWS.md`, `SECURITY_LINUX.md`, `SECURITY_ANDROID.md` (+
+`SECURITY_WINDOWS.md`, `SECURITY_MACOS.md`, `SECURITY_LINUX.md`,
+`SECURITY_ANDROID.md` (+
 `QUALITY_ANDROID.md`). Then:
 1. Discover source files via Glob
 2. Triage: read high-risk files first (auth, login, upload, config, api,

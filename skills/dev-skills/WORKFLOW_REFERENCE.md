@@ -4,7 +4,7 @@ This is a reference file — not a standalone skill. It is loaded on demand by
 the dev-skills skill (`SKILL.md`) in the same way as `SECURITY_REFERENCE.md`,
 `QUALITY_REFERENCE.md`, and `SHELL_REFERENCE.md`. It provides the workflow
 selection and audit procedures, the linting rules, and the best practices that
-apply to every template. The nine templates themselves are separate
+apply to every template. The ten templates themselves are separate
 `WORKFLOW_<ENVIRONMENT>.md` files, loaded one at a time by the environment
 detection in Step 1 — see "Workflow templates" below. The primary skill decides
 when to load this file; this file decides which template comes with it.
@@ -152,6 +152,7 @@ the others):
 |---|---|---|
 | **Docker** | `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `compose.yaml` | `WORKFLOW_DOCKER.md` |
 | **Windows app** | `.csproj`, `.sln`, `.vbproj`, `.fsproj`, `*.xaml`, `Setup.iss`, `*.wixproj`, `*.nsis`, MSBuild files | `WORKFLOW_WINDOWS.md` |
+| **macOS app** | `*.xcodeproj` or `*.xcworkspace` with a macOS target, `Package.swift` declaring `.macOS`, `*.entitlements`, `ExportOptions.plist` | `WORKFLOW_MACOS.md` |
 | **Hybrid app (Capacitor/Ionic)** | `capacitor.config.ts`/`.json`, `@capacitor/core` or `@ionic/*` in `package.json`, alongside an `android/` Gradle project | `WORKFLOW_HYBRID.md` |
 | **Android app** | `build.gradle`, `build.gradle.kts`, `settings.gradle`, `AndroidManifest.xml`, `app/` directory with Gradle wrapper | `WORKFLOW_ANDROID.md` |
 | **Linux app** | `Makefile`, `CMakeLists.txt`, `meson.build`, `configure.ac`, `.deb`/`.rpm` packaging, `setup.py`/`pyproject.toml` with entry points | `WORKFLOW_LINUX.md` |
@@ -164,7 +165,7 @@ If no signal matches, ask what the project is.
 
 **Read only the matching template file(s).** Each is read in full, so loading a
 template the project does not match costs the tokens for content that is never
-used. A project spanning two environments loads two; never all nine.
+used. A project spanning two environments loads two; never all ten.
 
 ### Step 2 — Check for existing workflows
 
@@ -614,7 +615,7 @@ and match the patterns already used in this repo's own workflows.
 
 ## Workflow templates — one file per environment
 
-The nine templates live in their own files so a project loads only the one it
+The ten templates live in their own files so a project loads only the one it
 matches. Detect the environment first (Step 1 of the selection procedure
 above), then read **only** the matching file — a Node.js project has no use for
 the Android template, and each of these is read in full.
@@ -623,6 +624,7 @@ the Android template, and each of these is read in full.
 |---|---|
 | Docker / container image | `WORKFLOW_DOCKER.md` |
 | Windows app (.NET, WPF, WinForms, packaged .exe) | `WORKFLOW_WINDOWS.md` |
+| macOS app (Xcode/Swift, signed + notarized .dmg) | `WORKFLOW_MACOS.md` |
 | Linux application (binary, .deb/.rpm, AppImage) | `WORKFLOW_LINUX.md` |
 | Home Assistant integration / HACS | `WORKFLOW_HOMEASSISTANT.md` |
 | Script collection (shell, PowerShell, Python scripts) | `WORKFLOW_SCRIPTS.md` |
