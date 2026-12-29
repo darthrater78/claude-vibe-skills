@@ -33,14 +33,14 @@ It must decide:
 - **Do's and Don'ts**: the Never list, starting from the tells below that
   this project didn't choose.
 
-**Themes:** the spec has none. Give each extra theme its own colour tokens
-(`surface-dark`) and component variants (`button-danger-hover-dark`), so the
-linter checks every pair in every theme.
+**Themes:** group each theme's colour tokens under `colors.light` and
+`colors.dark`, and give each its component variants (`button-danger-hover-dark`),
+so the linter checks every pair in every theme.
 
 **Lint**, with the version pinned, whenever `DESIGN.md` or the token files change:
 
 ```bash
-npx -y @google/design.md@0.4.0 lint DESIGN.md
+npx -y @google/design.md@0.5.0 lint DESIGN.md
 ```
 
 Its `contrast-ratio` warning (WCAG AA, 4.5:1) is a finding at Gate 2, not

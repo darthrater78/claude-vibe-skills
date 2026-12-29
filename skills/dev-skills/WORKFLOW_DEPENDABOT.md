@@ -3,17 +3,13 @@
 Loaded on demand by the dev-skills skill, alongside `WORKFLOW_REFERENCE.md`,
 **only when a repo needs a `.github/dependabot.yml`** (new workflows, or the
 audit's missing-Dependabot finding), an existing one is missing an ecosystem,
-or a SHA pin has to be refreshed by hand. The workflow selection and audit
+Dependabot alerts are off, or a SHA pin has to be refreshed by hand. The workflow selection and audit
 procedures, the review checklist and the template best practices stay in
 `WORKFLOW_REFERENCE.md`.
 
 ---
 
 ## Keeping action SHAs current with Dependabot
-
-Action SHAs should be updated when new versions are released. Dependabot
-automates this — it opens small PRs that bump one action at a time, with the
-changelog linked. You review and merge; nothing else changes.
 
 **What it does:** Dependabot watches the versions your repo depends on — both
 GitHub Action SHAs and application packages. When a new version is released it
@@ -69,7 +65,7 @@ updates:
 them.** `dependabot.yml` controls *version updates*: the scheduled "Bump X
 from A to B" PRs above. Advisory-driven *security updates* are repository
 settings, not a file: Dependabot alerts and Dependabot security updates
-(`SECURITY_GATE.md`, "Enabling Dependabot alerts"). Both must be turned on, and once they are,
+("Enabling Dependabot alerts", below). Both must be turned on, and once they are,
 they work from the dependency graph for every ecosystem in the repo, whether
 or not that ecosystem has an `updates:` entry here.
 
@@ -107,17 +103,66 @@ and fires the push event CI responds to, the same mechanical effect a
 
 ---
 
-## Updating action SHA pins
+## Enabling Dependabot alerts
 
-Action SHAs should be updated when new versions are released. The best
-approach is Dependabot (above) — it
-opens PRs automatically when new action versions are available.
+GitHub only. On another forge the watch is Renovate plus an offline
+vulnerability database (`FORGE_REFERENCE.md`, onboarding step 7).
+
+Alerts and security updates are **repository settings, not a file**, so Claude
+cannot turn them on and adding `dependabot.yml` does not turn them on either.
+When the alerts endpoint returns `403`, or no credential in the session can
+reach it at all, that is an open finding — and an open finding blocks the
+release, so the user needs steps they can actually follow, not "Settings →
+Code security". Give them this, filled in with the real owner and repo:
+
+> **Enable Dependabot so the scan can run** — about a minute.
+>
+> 1. Open `https://github.com/<OWNER>/<REPO>/settings/security_analysis`
+>    (or: repo → **Settings** → **Advanced Security**, previously
+>    **Code security and analysis**).
+> 2. **Dependency graph** — if there is an *Enable* button, press it first.
+>    Everything below reads from it. It is already on and not switchable for
+>    public repos; private repos must turn it on explicitly.
+> 3. **Dependabot alerts** → **Enable**. This is the half that finds CVEs.
+> 4. **Dependabot security updates** → **Enable**. This opens a PR that fixes
+>    an alert, rather than only telling you about it.
+> 5. Check **Security** tab → **Dependabot** — it should list alerts, or say
+>    there are none. A message that the feature is disabled means step 3 did
+>    not take.
+>
+> Then tell me and I will re-run the check.
+
+**Three cases that make this fail, and what to say about each:**
+
+- **The toggle is greyed out** — the repo is owned by an organization whose
+  settings control it. An org owner enables it at
+  `https://github.com/organizations/<ORG>/settings/security_analysis`, which
+  can apply to all repositories at once. The user may not be that person; say
+  so rather than sending them round the loop again.
+- **A private repo with no dependency graph** — step 2 is mandatory there.
+  Alerts will silently find nothing until it is on.
+- **"We have no dependencies, so this does not matter"** — check before
+  agreeing. The dependency graph covers **GitHub Actions workflows**, so a
+  repo with no package manifest at all still gets real advisory coverage for
+  the actions it pins. A repo with a `.github/workflows/` directory has
+  something to watch.
+
+**Verify rather than take "done" for an answer.** Re-run
+`GET /repos/{owner}/{repo}/dependabot/alerts`: `200` (even with an empty
+array) means alerts are on, `403` means they are not. If no credential in the
+session can reach that endpoint, say that plainly — the finding stays open on
+the user's word alone, or they waive it. Do not mark it fixed from an
+unverified "I turned it on".
+
+---
+
+## Updating action SHA pins
 
 To find the current SHA for a version manually:
 
 ```bash
 # Get the commit SHA for a specific version tag
-git ls-remote https://github.com/actions/checkout.git refs/tags/v7.0.1
+git ls-remote https://github.com/actions/checkout.git 'refs/tags/v7.0.1*'   # use the ^{} line when there is one
 ```
 
 When updating, always include the version comment:

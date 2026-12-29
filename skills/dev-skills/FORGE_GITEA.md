@@ -9,19 +9,24 @@ same API under `/api/v1` and the same `tea` CLI; differences are marked.
 
 ## Login, CA, token
 
-- **CLI:** `tea`. `tea login list` shows the logins; the user adds one with
-  `tea login add --name <host> --url https://<host>` and enters the token at
-  its prompt. tea keeps it in `~/.config/tea/config.yml` (mode `600`).
-  Commands run in the clone pick the login from `origin`; outside a clone,
-  pass `--login <name> --repo <owner>/<repo>`.
+- **CLI: one of two.** Run `gt auth status`. If it works, use **`gt`** (Gitea
+  28 and newer) for the session: it takes `gh`'s commands and flags, so use the
+  table's `gh` column with `gt` in place of `gh`. Otherwise, and always on
+  Forgejo, use **`tea`** and the right-hand column. `tea` is archived: on Gitea
+  28+ offer `gt` once.
+- **Login:** the user runs `gt auth login --host https://<host>`, or `tea login
+  add --name <host> --url https://<host>`, and enters the token at the prompt.
+  Outside a clone, name the repo: `gt … --repo <owner>/<repo>`, or `tea …
+  --login <name> --repo <owner>/<repo>`.
 - **Token scopes:** `write:repository` (PRs, merges, releases, tags,
   branches) and `read:user` (tea's login check). Add `write:package` only when
   CI or Claude pushes images to the forge's registry.
 - **REST calls** (when tea has no command for it) read the token from
   `~/.netrc` (mode `600`: `machine <host> login <user> password <token>`) through
-  `curl -n`, so it never appears on a command line. Below, `$A` stands for
+  `curl -n`, so it never appears on a command line or in a URL: Gitea 29
+  ignores `?token=` and answers as if logged out. Below, `$A` stands for
   `https://<host>/api/v1/repos/<owner>/<repo>`.
-- **Private CA:** tea is a Go program, so it trusts `SSL_CERT_FILE=<ca.pem>`.
+- **Private CA:** both CLIs are Go programs, so they trust `SSL_CERT_FILE=<ca.pem>`.
   Never use `tea login add --insecure`.
 
 ## The `gh` commands, mapped
@@ -37,6 +42,8 @@ same API under `/api/v1` and the same `tea` CLI; differences are marked.
 | Runner online | (GitHub-hosted) | `curl -n -sS $A/actions/runners` → `runners[].status`, `labels`; then `/orgs/<o>/actions/runners`, `/user/actions/runners` |
 | Merge (Gate 6) | `gh pr merge <n> --merge` | `tea pr merge <n> --style merge` |
 | Merge and delete the branch | `--delete-branch` (the user's) | `curl -n -sS -X POST $A/pulls/<n>/merge -H 'Content-Type: application/json' -d '{"Do":"merge","delete_branch_after_merge":true}'`: asked (`FORGE_REFERENCE.md`) |
+| Delete a merged branch | (the user's) | `git push origin --delete <branch>`: asked. Not needed when the repo deletes merged branches itself (Settings, below) |
+| List PRs | `gh pr list --state all` | `curl -n -sS "$A/pulls?state=all"`: without `state`, Gitea 29 lists only open ones |
 | Release (manual path) | `gh release create` | `tea releases create --tag v<V> --target <sha> --title v<V> --note "…"` |
 | Release exists | `gh release view <tag>` | `curl -n -sS $A/releases/tags/<tag>` |
 | Edit release notes | `gh release edit` | `tea releases edit <tag> --note "…"` |
@@ -84,14 +91,25 @@ tag a separate, asked step.
   forge's registry (`<host>/<owner>/<image>:<version>`) or a local proxy when
   runners are offline. Pin them by version, as on GitHub.
 - **Token:** the job token is `${{ secrets.GITEA_TOKEN }}` (`GITHUB_TOKEN`
-  also works). Keep `permissions:` in every workflow. Releases that don't
-  enforce it ignore it, so also keep secrets out of jobs that PRs from forks
-  trigger.
-- **Not available:** artifact attestations, OIDC to cloud providers on older
-  releases, and GitHub-only actions (`github/codeql-action`, `actions/attest*`).
-  Use a checksum file as the release's integrity check, and Trivy or osv-scanner
-  in place of CodeQL's dependency half. Check the instance's version before
-  relying on `concurrency:` or `workflow_dispatch` inputs.
+  also works). Keep `permissions:` in every workflow: it is enforced from Gitea 1.26. Older releases and
+  some Forgejo ones ignore it, so also keep secrets out of jobs that PRs from
+  forks trigger.
+- **By version** (`curl -sS https://<host>/api/v1/version`):
+
+  | Gitea | What works |
+  |---|---|
+  | 1.26 | `concurrency:`, `permissions:` |
+  | 1.27 | job summaries (`GITHUB_STEP_SUMMARY`), job `continue-on-error` |
+  | 28 | `max-parallel`, "require code-owner review" in branch protection |
+  | 29 | OIDC (`id-token: write`) in place of a stored cloud key; merge queue; `pull_request` CI runs on the test merge, not the branch head |
+
+- **`pull_request_target` runs the default branch's workflow** from Gitea 29,
+  whatever the PR targets, and `actions/checkout` with no `ref:` checks out the
+  default branch. It holds secrets: never check out the PR's code in it.
+- **Not available:** artifact attestations and GitHub-only actions
+  (`github/codeql-action`, `actions/attest*`). Use a checksum file as the
+  release's integrity check, and Trivy or osv-scanner in place of CodeQL's
+  dependency half.
 
 ## Links (Gate 1, checks 5–6)
 
@@ -101,6 +119,17 @@ tag a separate, asked step.
 
 ## Settings the user changes
 
-Branch protection: Settings → Branches. Protected tags: Settings → Tags.
-Push mirrors: Settings → Repository → Mirror settings. Claude can't change
-these, so hand over the path with the host filled in.
+Claude doesn't change these: hand over the path with the host filled in. Offer
+the first three once per repo, at onboarding or the first release:
+
+- **Delete merged branches automatically:** Settings → Repository →
+  Advanced Settings → "Delete pull request branch after merge by default". On for new
+  repos from Gitea 29, off for older ones. It ends the branch-deletion prompts.
+- **Immutable releases** (29): Settings → Repository → Advanced Settings →
+  "Enable release immutability". A published release keeps its tag, commit and
+  files, so nobody can swap them. Files can't be added after publishing, so
+  upload them to a draft and then publish it. A wrong tag can't be reused, only
+  superseded by the next version. Not for pull mirrors.
+- **An expiry date on access tokens** (29), and a separate token per tool.
+- Branch protection: Settings → Branches. Protected tags: Settings → Tags.
+  Push mirrors: Settings → Repository → Mirror settings.

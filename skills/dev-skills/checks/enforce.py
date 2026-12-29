@@ -3,13 +3,13 @@
 
 Claude Code runs this file at fixed points once the dev-skills skill is loaded
 (the `hooks:` block in SKILL.md registers it). It reads the payload Claude Code
-sends on stdin, the project's gate file, and a compose file a docker command
-names. It answers allow / deny / ask, and never runs a command. The only thing
+sends on stdin, the project's gate file, and the compose file, Dockerfile, requirements file or
+lockfile a command would install from. It answers allow / deny / ask, and never runs a command. The only thing
 it writes is a small status marker in the temp directory, so the session
 banner can say whether enforcement is active.
 
 Modes (argv[1]):
-  pre-tool   PreToolUse: commands Claude runs, files Claude edits   (A1 A2 A4 A5 A6 B5 B6 B7 B8 B9)
+  pre-tool   PreToolUse: commands Claude runs, files Claude edits   (A1 A2 A4 A5 A6 A9 A10 A12 A13 A14 B5-B10)
   stop       Stop: the reply Claude is about to end with            (C1 C2 C3 C4 C5 C7)
   post-ask   PostToolUse on AskUserQuestion: unanswered questions   (D1)
 
@@ -139,6 +139,25 @@ def read(path: str | None) -> str | None:
         return None
 
 
+# Hosted services, where tags and ref deletions stay the user's to run.
+PUBLIC_FORGE = re.compile(r"^github\b|(^|\.)(github\.com|ghe\.com|gitlab\.com|gitea\.com|gitea\.cloud|bitbucket\.org|codeberg\.org|"
+                          r"sr\.ht|visualstudio\.com|azure\.com|gitee\.com|sourceforge\.net|amazonaws\.com|huggingface\.co)$", re.I)
+
+
+def own_forge(root: str | None, remote: str = "origin") -> bool:
+    """The remote is on a server that isn't a known hosted service. Read from git's own
+    config, so a gate file with no `Forge:` row doesn't turn an ask into a block."""
+    git = os.path.join(root, ".git") if root else ""
+    if os.path.isfile(git):  # a worktree or submodule: .git points at the real folder
+        git = os.path.join(root or "", (read(git) or "").partition("gitdir:")[2].strip())
+        common = (read(os.path.join(git, "commondir")) or "").strip()
+        git = os.path.join(git, common) if common else git
+    section = re.search(r'^\s*\[remote "' + re.escape(remote) + r'"\]([^\[]*)', read(os.path.join(git, "config")) or "", re.M)
+    url = re.search(r"^\s*url\s*=\s*(\S+)", section.group(1), re.M) if section else None
+    host = re.match(r"(?:[a-z+]+://)?(?:[^@/]*@)?([A-Za-z0-9.-]{2,})[:/]", url.group(1)) if url else None
+    return bool(host and not url.group(1).startswith(("/", ".", "file:")) and not PUBLIC_FORGE.match(host.group(1)))
+
+
 class Gates:
     def __init__(self, root: str | None) -> None:
         self.root = root
@@ -225,7 +244,7 @@ class Gates:
     def self_hosted(self) -> bool:
         """`Forge: gitea|forgejo|gitlab @ <host>`: the user's own forge, where Claude runs
         tags and ref deletions on the user's yes (FORGE_REFERENCE.md). Added only through B5."""
-        return bool(SELF_HOSTED.match(self.first("Forge:") or ""))
+        return bool(SELF_HOSTED.match(self.first("Forge:") or "")) or own_forge(self.root)
 
     def owned_paths(self) -> list[str] | None:
         """`Role: contributor — owns a/b, c`: the folders this session may change
@@ -393,7 +412,7 @@ def simple_commands(text: str, depth: int = 0, ps: bool = False) -> list[list[st
 
 # Compared case-insensitively and without `.exe`, so Windows spellings
 # (`git.exe`, `C:\Program Files\Git\cmd\git.exe`, `Git`) classify like `git`.
-KNOWN_PROGRAMS = {"git", "gh", "glab", "tea", "curl", "wget", "docker", "podman", "bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh",
+KNOWN_PROGRAMS = {"git", "gh", "glab", "tea", "gt", "curl", "wget", "docker", "podman", "bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh",
                   "powershell", "cmd", "eval", "iex", "invoke-expression", "xargs", "source",
                   "start-process", "saps", "start"}
 
@@ -449,7 +468,8 @@ def ps_encoded(arg: str) -> str:
         return ""
 
 
-def unwrap(argv: list[str], depth: int, ps: bool = False) -> list[list[str]]:
+def strip_wrappers(argv: list[str]) -> list[str]:
+    """Drop `VAR=x`, sudo, env, timeout and the like from the front of a command."""
     i = 0
     while i < len(argv):
         tok = argv[i]
@@ -463,7 +483,11 @@ def unwrap(argv: list[str], depth: int, ps: bool = False) -> list[list[str]]:
                 i += 1
             continue
         break
-    argv = argv[i:]
+    return argv[i:]
+
+
+def unwrap(argv: list[str], depth: int, ps: bool = False) -> list[list[str]]:
+    argv = strip_wrappers(argv)
     if not argv:
         return []
     base = program_name(argv[0])
@@ -542,12 +566,13 @@ class Op:
         self.label = label
         self.reason = reason
         self.targets_default = False
+        self.is_push = False    # a git push of any kind, tags and deletions included
         self.remote = None
         self.gh_repos = []
         self.is_gh = False
         self.publishes = False  # a tag or a GitHub release: never on the work-commit track
         self.tag = None         # the tag name, when this creates or pushes one
-        self.forced = False     # -f / --force / a + refspec: it can move a published tag
+        self.forced = False     # -f / --force / a + refspec: it can move a tag or drop commits
 
 
 # Commands that write a commit without `git commit`. A flag in NO_COMMIT means this
@@ -671,6 +696,10 @@ def classify(argv: list[str], root: str | None, depth: int = 0) -> list["Op"]:
         ops.extend(classify_gh(argv[1:]))
     elif base == "glab" and len(argv) > 1:
         ops.extend(classify_glab(argv[1:]))
+    elif base == "gt" and len(argv) > 1:
+        if argv[1:3] in (["branch", "delete"], ["branch", "rm"]):
+            ops.append(Op("user_only", "deleting a remote branch", "ref deletion"))
+        ops.extend(classify_gh(argv[1:]))  # Gitea's CLI takes gh's commands and flags
     elif base == "tea" and len(argv) > 1:
         ops.extend(classify_tea(argv[1:]))
     elif base in ("curl", "wget"):
@@ -689,25 +718,32 @@ def classify_push(args: list[str], root: str | None) -> list["Op"]:
         pushes_tags = any(f in ("--tags", "--follow-tags", "--mirror") for f in flags)
         op = Op("user_only", "pushing tags or deleting a ref", "tag push / ref deletion" if pushes_tags else "ref deletion")
         op.publishes = pushes_tags
+        op.is_push, op.remote = True, pos[0] if pos else None
         return [op]
     remote = pos[0] if pos else None
     refspecs = pos[1:]
     branch = git_head_branch(root)
     defaults = default_branches(root)
     op = Op("work", "git push")
-    op.remote = remote
+    op.is_push, op.remote = True, remote
+    # `-uf` bundles; `-o` takes the rest of its token as a value.
+    op.forced = any(f.startswith("--force") or re.match(r"^-[a-np-zA-Z0-9]*f", f) for f in flags) \
+        or any(s.startswith("+") for s in refspecs)
     if not refspecs:
         refspecs = [branch or "HEAD"]
     for spec in refspecs:
         spec = spec.lstrip("+")
         if spec.startswith(":"):
-            return [Op("user_only", "deleting a remote ref", "ref deletion")]
+            op = Op("user_only", "deleting a remote ref", "ref deletion")
+            op.is_push, op.remote = True, remote
+            return [op]
         src, _, dst = spec.partition(":")
         dst = dst or src
         if "refs/tags/" in spec or VERSIONISH.match(dst):
             forced = any(f in ("-f", "--force") or f.startswith("--force-") for f in flags)
             op = Op("user_only", "pushing a tag", "tag push")
             op.publishes = True
+            op.is_push, op.remote = True, remote
             op.tag = dst.replace("refs/tags/", "")
             op.forced = forced or any(s.startswith("+") for s in refspecs)
             return [op]
@@ -899,6 +935,8 @@ def classify_tea(args: list[str]) -> list["Op"]:
             ops.append(op)
         elif verb in ("delete", "rm"):
             ops.append(Op("user_only", "deleting a release", "release deletion"))
+    elif noun in ("branches", "branch", "b") and verb in ("delete", "rm"):
+        ops.append(Op("user_only", "deleting a remote branch", "ref deletion"))
     return ops
 
 
@@ -1010,6 +1048,9 @@ def gate_problems(ops: list[Op], gates: Gates, presented: bool, text_for_fork: s
     slug, is_fork = gates.origin()
     owned = gates.owned_paths()
     for op in ops:
+        if is_fork and op.is_push and op.remote != "origin":
+            problems.append(f"{op.label} must name origin (the fork): git push origin <branch or tag>.")
+            continue
         if owned is not None and (op.kind == "release" or op.publishes):
             problems.append(f"{op.label}: the gate file's Role: row says contributor, so merges, default-branch "
                             "writes, tags and releases belong to the repo's maintainers (SCOPED_REPO.md). "
@@ -1025,7 +1066,9 @@ def gate_problems(ops: list[Op], gates: Gates, presented: bool, text_for_fork: s
             continue
         if op.kind == "user_only":
             # On a self-hosted forge Claude may run it, and pre_tool asks the user each time.
-            if not presented and not gates.self_hosted:
+            hosted = not gates.self_hosted or (op.is_push and op.remote not in (None, "origin")
+                                               and not own_forge(gates.root, op.remote))
+            if not presented and hosted:
                 problems.append(f"{op.label} is the user's to run in both modes (SKILL.md §5.8). "
                                 "Present it as a ▶️ RUN THIS block instead.")
                 continue
@@ -1065,7 +1108,7 @@ def gate_problems(ops: list[Op], gates: Gates, presented: bool, text_for_fork: s
         if op.targets_default and (dev := prerelease_versions(gates.root)):
             problems.append(f"{op.label} would put a dev version on the default branch ({'; '.join(dev)}). "
                             "Dev builds stay on their branch: set the final version first (WORKFLOW_DEVRELEASE.md).")
-        if op.kind == "release":
+        if op.kind in ("pr", "release"):
             sec = gates.row("SECURITY") or ""
             if "✅" in sec and not re.search(r"(^|[^0-9])0\s+open", sec):
                 problems.append("SECURITY is ✅ but its row does not say '0 open'. Nothing releases with an open finding.")
@@ -1076,10 +1119,6 @@ def gate_problems(ops: list[Op], gates: Gates, presented: bool, text_for_fork: s
                         problems.append(f"{op.label} targets {r}, not {slug}.")
                 if is_fork and not op.gh_repos and "GH_REPO=" not in text_for_fork:
                     problems.append(f"{op.label} has no --repo in a fork, so it would target the parent repo. Pass --repo {slug}.")
-            if is_fork and op.label.startswith("git push") and op.remote not in (None, "origin"):
-                problems.append("git push must go to origin (the fork).")
-            if is_fork and op.label == "git push" and op.remote is None:
-                problems.append("git push must name origin (the fork) explicitly.")
     return problems
 
 
@@ -1098,8 +1137,9 @@ def lan_ip() -> str | None:
 
 
 # The documented ways to read the host's LAN IP from its default route: `ip` on
-# Linux, Find-NetRoute on Windows (from PowerShell, or through powershell.exe in Git Bash).
+# Linux, ipconfig on macOS, Find-NetRoute on Windows (from PowerShell, or through powershell.exe in Git Bash).
 ROUTE_RECIPE = re.compile(r"HOST_IP=\"?\$\(\s*ip\s+-4\s+route\s+get\s+1\.1\.1\.1"
+                          r"|HOST_IP=\"?\$\(\s*ipconfig\s+getifaddr\s+\"?(en\d+|\$\(\s*route\s+-n\s+get\s+1\.1\.1\.1)"
                           r"|HOST_IP\s*=\s*\"?\$?\(\s*(powershell(\.exe)?\s+(-NoProfile\s+)?-Command\s+[\"']?\(?)?"
                           r"\(?\s*Find-NetRoute\s+-RemoteIPAddress\s+1\.1\.1\.1", re.I)
 
@@ -1149,7 +1189,7 @@ def in_temp(path: str, base: str) -> bool:
     """A bind-mount source under a temp folder, which a reboot wipes."""
     if not path or not (path.startswith(("/", ".", "~", "$")) or "/" in path):
         return False  # a named volume, not a host path
-    path = os.path.expanduser(re.sub(r"\$\{?(TMPDIR|TMP|TEMP)\}?", tempfile.gettempdir(), path))
+    path = os.path.expanduser(re.sub(r"\$\{?(TMPDIR|TMP|TEMP)\}?", lambda _: tempfile.gettempdir(), path))
     full = os.path.realpath(path if os.path.isabs(path) else os.path.join(base, path))
     return any(full == r or full.startswith(r + os.sep) for r in temp_roots())
 
@@ -1184,7 +1224,7 @@ def temp_mount_problems(who: str, sources: list[str], as_user: bool, text: str, 
         if re.search(r"\$(?!\{?(TMPDIR|TMP|TEMP)\b)", src):
             problems.append(f"{who}: the temp mount {src} uses a variable that can't be checked. Use a literal path.")
             continue
-        full = os.path.realpath(os.path.expanduser(re.sub(r"\$\{?(TMPDIR|TMP|TEMP)\}?", tempfile.gettempdir(), src)))
+        full = os.path.realpath(os.path.expanduser(re.sub(r"\$\{?(TMPDIR|TMP|TEMP)\}?", lambda _: tempfile.gettempdir(), src)))
         if not as_user:
             problems.append(f"{who} bind-mounts {src} from a temp folder but doesn't run as the user, so it writes "
                             "root-owned files there. Add --user \"$(id -u):$(id -g)\" (or PUID/PGID for images that use "
@@ -1251,7 +1291,8 @@ def compose_scan(text: str) -> dict[str, dict]:
                 cur_name = m.group(1)
                 cur = services.setdefault(cur_name, {"ports": [], "host": False, "name": cur_name,
                                                      "restart": None, "volumes": [], "as_user": False,
-                                                     "puid": False, "pgid": False})
+                                                     "puid": False, "pgid": False,
+                                                     "image": None, "build": False})
             continue
         if cur is None:
             continue
@@ -1261,6 +1302,11 @@ def compose_scan(text: str) -> dict[str, dict]:
             cur["host"] = True
         if re.match(r"user:\s*\S", s):
             cur["as_user"] = True
+        m = re.match(r"image:\s*[\"']?([^\"'\s]+)", s)
+        if m:
+            cur["image"] = m.group(1)
+        if re.match(r"build:", s):
+            cur["build"] = True
         if re.search(r"\bPUID\b", s):
             cur["puid"] = True
         if re.search(r"\bPGID\b", s):
@@ -1561,6 +1607,478 @@ def file_edit_check(tool: str, inp: dict, root: str | None) -> tuple[str, str] |
     return ("ask", "the gate file change needs the user's OK:\n" + "\n".join(f"  + {line}" for line in sorted(added)))
 
 
+# --- A13 / B10: unpinned installs ---------------------------------------------
+
+# Every install names an exact version, a commit, or a checksum. A command that
+# names an unpinned package is denied, since the fix is a lookup. One that reads
+# an unpinned file already on disk, or uses a system package manager, asks.
+FULL_VERSION = re.compile(r"^[=v]?\d+\.\d+\.\d+([-+.][\w.+-]+)?$")
+ANY_VERSION = re.compile(r"^=?v?\d[\w.+!-]*$")
+COMMIT = re.compile(r"[@#=][0-9a-f]{40}\b")
+LOCAL_SPEC = re.compile(r"^(\.{0,2}[/\\]|\.{1,2}($|\[)|~|[A-Za-z]:[/\\]|(file|link|workspace|portal):)")
+NODE_VALUE_FLAGS = {"--prefix", "-C", "--dir", "--cwd", "-w", "--workspace", "--filter", "-F", "--registry", "--tag",
+                    "--omit", "--include", "--cache", "--userconfig", "--loglevel", "-c", "--call", "--node-options"}
+PIP_VALUE_FLAGS = {"-r", "--requirement", "--requirements", "-c", "--constraint", "-i", "--index-url", "--index",
+                   "--default-index", "--extra-index-url", "-t", "--target", "--platform", "--python-version",
+                   "--implementation", "--abi", "--prefix", "--root", "--src", "--upgrade-strategy", "--no-binary",
+                   "--only-binary", "--progress-bar", "--report", "--log", "--proxy", "--retries", "--timeout",
+                   "--exists-action", "--trusted-host", "--cert", "--client-cert", "--cache-dir", "-f", "--find-links",
+                   "-e", "--editable", "-C", "--config-settings", "--python", "-p", "--group", "--extra", "--optional",
+                   "--with", "--from", "--spec", "--directory", "--project", "--package", "--with-requirements",
+                   "--exclude-newer", "--suffix", "--pip-args", "-w", "--wheel-dir"}
+SYSTEM_INSTALL = {
+    "apt": {"install", "upgrade", "full-upgrade", "dist-upgrade"}, "apt-get": {"install", "upgrade", "dist-upgrade"},
+    "aptitude": {"install"}, "dnf": {"install", "upgrade", "update"}, "yum": {"install", "update"},
+    "zypper": {"install", "in", "update"}, "apk": {"add", "upgrade"}, "brew": {"install", "upgrade", "reinstall"},
+    "port": {"install"}, "snap": {"install", "refresh"}, "flatpak": {"install", "update"}, "pkg": {"install", "upgrade"},
+}
+DOWNLOADERS = {"curl", "wget", "iwr", "irm", "invoke-webrequest", "invoke-restmethod"}
+STDIN_SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "iex", "invoke-expression", "pwsh", "powershell"}
+STDIN_SCRIPTS = re.compile(r"^(python[\d.]*|py|node|perl|ruby|php)$")
+
+
+def tool_name(tok: str) -> str:
+    return re.sub(r"\.(exe|cmd|bat|ps1)$", "", re.split(r"[/\\]", tok)[-1].lower())
+
+
+def drop_redirects(args: list[str]) -> list[str]:
+    out, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+        elif m := re.match(r"^(\d*|&)(>>?|<)(.*)$", a):
+            skip = not m.group(3)
+        else:
+            out.append(a)
+    return out
+
+
+def positionals(args: list[str], value_flags: set[str]) -> list[str]:
+    out, i = [], 0
+    while i < len(args):
+        if args[i] == "--":
+            return out + args[i + 1:]
+        if args[i] in value_flags:
+            i += 1
+        elif not args[i].startswith("-"):
+            out.append(args[i])
+        i += 1
+    return out
+
+
+def flag_values(args: list[str], names: set[str]) -> list[str]:
+    out = [args[i + 1] for i, a in enumerate(args[:-1]) if a in names]
+    return out + [a.split("=", 1)[1] for a in args if "=" in a and a.split("=", 1)[0] in names]
+
+
+def node_pinned(spec: str) -> bool:
+    if LOCAL_SPEC.match(spec) or COMMIT.search(spec):
+        return True
+    version = spec.rpartition("@")[2] if "@" in spec[1:] else ""
+    return "$" in version or bool(FULL_VERSION.match(version))
+
+
+def pip_pinned(spec: str) -> bool:
+    """`name==1.2.3`, `name===…`, a commit, a hashed URL, or something local."""
+    spec = spec.split(" #")[0].split(";")[0].strip()
+    if LOCAL_SPEC.match(spec) or COMMIT.search(spec) or re.search(r"#sha(256|384|512)=", spec) \
+            or ("://" not in spec and re.search(r"\.(whl|tar\.gz|zip)$", spec)):
+        return True
+    m = re.search(r"={2,3}\s*([^\s,]+)", spec)
+    return bool(m) and "*" not in m.group(1)
+
+
+def local_bin(name: str, start: str | None) -> bool:
+    """`npx <name>` runs the project's own locked copy: installed, or in its lockfile."""
+    cur = os.path.abspath(start or ".")
+    while True:
+        bins = os.path.join(cur, "node_modules", ".bin", name)
+        if any(os.path.lexists(bins + ext) for ext in ("", ".cmd")):
+            return True
+        try:
+            lock = json.loads(read(os.path.join(cur, "package-lock.json")) or "{}")
+            pkgs = [p for p in lock.get("packages", {}).values() if isinstance(p, dict)]
+        except (ValueError, AttributeError):
+            pkgs = []
+        if any(isinstance(p.get("bin"), dict) and name in p["bin"] for p in pkgs):
+            return True
+        parent = os.path.dirname(cur)
+        if parent == cur or os.path.exists(os.path.join(cur, ".git")):
+            return False
+        cur = parent
+
+
+def node_specs(tool: str, args: list[str], start: str | None, locked: bool) -> list[str]:
+    """Unpinned packages an npm, pnpm, yarn, bun or npx command would fetch."""
+    pos = positionals(args, NODE_VALUE_FLAGS | {"-p", "--package"})
+    is_global = any(a in ("-g", "--global", "--location=global") for a in args)
+    if tool in ("npx", "bunx", "pnpx"):
+        verb, rest = "dlx", pos
+    else:
+        verb, rest = (pos[0], pos[1:]) if pos else ("", [])
+        if tool == "yarn" and verb == "global":
+            verb, rest, is_global = (rest or [""])[0], rest[1:], True
+    if verb in ("dlx", "x", "exec"):
+        # `pnpm exec` and `yarn exec` only run what's already installed.
+        if verb == "exec" and tool != "npm" or any(a in ("--no", "--no-install", "--offline") for a in args):
+            return []
+        named = flag_values(args, {"-p", "--package"})
+        specs = named or rest[:1]
+        return [s for s in specs if not node_pinned(s)
+                and not (tool in ("npx", "bunx", "npm") and "@" not in s[1:] and (locked or local_bin(s, start)))]
+    if verb in ("create", "init", "innit"):
+        return [s for s in rest[:1] if not node_pinned(s)]
+    if verb in ("install", "i", "in", "ins", "inst", "add"):
+        bad = [s for s in rest if not node_pinned(s)]
+        if not rest and any(a in ("--no-package-lock", "--no-lockfile", "--package-lock=false") for a in args):
+            bad.append("everything (the lockfile is switched off)")
+        return bad
+    if verb in ("update", "up", "upgrade") and is_global:
+        return rest or ["every global package"]
+    return []
+
+
+def pip_specs(args: list[str], start: str | None) -> tuple[list[str], list[str]]:
+    """(unpinned names in the command, unpinned entries in its requirements files)."""
+    bad = [s for s in positionals(args, PIP_VALUE_FLAGS) + flag_values(args, {"-e", "--editable"}) if not pip_pinned(s)]
+    from_files = []
+    if "--require-hashes" not in args:
+        for f in flag_values(args, {"-r", "--requirement", "--requirements"}):
+            text = read(os.path.join(start or ".", os.path.expanduser(f)))
+            from_files.extend(f"{f}: {x}" for x in requirement_findings(text or ""))
+    return bad, from_files
+
+
+def requirement_findings(text: str) -> list[str]:
+    lines = re.sub(r"\\\r?\n", " ", text).splitlines()
+    return [x.strip() for x in lines if x.strip() and not x.lstrip().startswith(("#", "-")) and not pip_pinned(x)]
+
+
+def image_pinned(ref: str) -> bool:
+    """A digest, or a tag with a version in it. `latest`, `lts`, `alpine` and no tag at all float."""
+    if "@sha256:" in ref or "$" in ref or "<" in ref:  # a digest, a variable, a doc placeholder
+        return True
+    tag = ref.rsplit("/", 1)[-1].partition(":")[2]
+    return bool(re.search(r"\d", tag)) and not tag.startswith("latest")
+
+
+DOCKER_BOOL = {"--detach", "--interactive", "--tty", "--rm", "--init", "--privileged", "--read-only", "--publish-all",
+               "--no-healthcheck", "--oom-kill-disable", "--sig-proxy", "--disable-content-trust", "--quiet",
+               "--all-tags"}
+
+
+def docker_image(args: list[str]) -> tuple[str | None, list[str]]:
+    """The image a `docker run|create|pull` names, and the command run inside it."""
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if not a.startswith("-"):
+            return a, args[i + 1:]
+        attached = not a.startswith("--") and len(a) > 2
+        i += 1 if "=" in a or a in DOCKER_BOOL or attached or re.fullmatch(r"-[ditPqa]", a) else 2
+    return None, []
+
+
+def dockerfile_findings(text: str) -> list[str]:
+    """FROM images that float, and RUN lines that install something unpinned."""
+    out, stages, runs = [], {"scratch"}, []
+    for line in re.sub(r"\\\r?\n", " ", re.sub(r"(?m)^\s*#.*\n", "", text)).splitlines():
+        m = re.match(r"\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?", line, re.I)
+        if m:
+            if m.group(1).lower() not in stages and not image_pinned(m.group(1)):
+                out.append(f"FROM {m.group(1)}")
+            if m.group(2):
+                stages.add(m.group(2).lower())
+        elif m := re.match(r"\s*RUN\s+(?:--\S+\s+)*(.*)", line, re.I):
+            runs.append(m.group(1))
+    return out + script_installs("\n".join(runs))
+
+
+def compose_findings(text: str) -> list[str]:
+    return [f"image: {s['image']}" for s in compose_scan(text).values()
+            if s["image"] and not s["build"] and not image_pinned(s["image"])]
+
+
+def package_json_findings(text: str) -> list[str]:
+    """Entries no lockfile makes safe to regenerate: `*`, a dist-tag, a moving git ref.
+    Ranges are the lockfile's job, checked by the dependency audit."""
+    try:
+        data = json.loads(text)
+        found = [(n, v) for k in ("dependencies", "devDependencies", "optionalDependencies")
+                 for n, v in (data.get(k) or {}).items() if isinstance(v, str)]
+    except (ValueError, AttributeError):
+        return []
+    return [f'"{n}": "{v}"' for n, v in found if not LOCAL_SPEC.match(v) and not COMMIT.search(v)
+            and (not re.search(r"\d", v) or "://" in v or re.match(r"^(git|github:|[\w-]+/)", v))]
+
+
+def unpinned_specs(argv: list[str], start: str | None, locked: bool = False) -> tuple[list[str], list[str]]:
+    """(unpinned things this command names, unpinned entries in files it reads)."""
+    argv = drop_redirects(argv)
+    if not argv:
+        return [], []
+    tool, args = tool_name(argv[0]), argv[1:]
+    if re.fullmatch(r"(python|pypy)[\d.]*|py", tool) and "-m" in args[:-1]:
+        at = args.index("-m")
+        tool, args = tool_name(args[at + 1]), args[at + 2:]
+    if re.fullmatch(r"pip[\d.]+", tool):
+        tool = "pip"
+    pos = [a for a in args if not a.startswith("-")]
+    verb = pos[0] if pos else ""
+    after = args[args.index(verb) + 1:] if verb else []
+    version = flag_values(args, {"--version", "-v", "-Version", "-RequiredVersion", "--pin", "--rev"})
+    exact = any("$" in v or ANY_VERSION.match(v.strip("[]= ")) or re.fullmatch(r"[0-9a-f]{40}", v) for v in version)
+
+    if tool in ("npm", "pnpm", "yarn", "bun", "npx", "bunx", "pnpx"):
+        return node_specs(tool, args, start, locked), []
+    if tool == "corepack" and verb in ("use", "prepare", "install"):
+        return [s for s in pos[1:] if not node_pinned(s)], []
+    if tool == "deno":
+        return [a for a in pos if re.match(r"(npm|jsr):", a) and not node_pinned(a.split(":", 1)[1])], []
+    if tool == "pip" and verb in ("install", "download", "wheel"):
+        return pip_specs(after, start)
+    if tool in ("uv", "uvx", "pipx"):
+        if tool == "uv" and verb == "pip":
+            return pip_specs(after[1:], start) if after[:1] == ["install"] else ([], [])
+        if tool == "uv" and verb == "tool":
+            verb, after = (after[0], after[1:]) if after else ("", [])
+            verb = "toolrun" if verb == "run" else verb
+        if tool == "uv" and verb not in ("add", "install", "toolrun"):
+            return [s for s in flag_values(args, {"--with"}) if not pip_pinned(s)], []
+        if tool == "uvx":
+            verb, after = "toolrun", args
+        if verb not in ("add", "install", "toolrun", "run", "inject"):
+            return [], []
+        named = flag_values(after, {"--from", "--spec"})
+        found = positionals(after, PIP_VALUE_FLAGS)
+        if verb in ("toolrun", "run"):
+            found = [] if named else found[:1]
+        if tool == "uv" and verb == "install" and not found and not named:
+            return [], []  # `uv python install` never gets here; a bare `uv tool install` is an error
+        return [s for s in named + found + flag_values(after, {"--with"})
+                if not pip_pinned(s) and not ("@" in s and node_pinned(s))], []
+    if tool in ("poetry", "pdm") and verb == "add":
+        return [s for s in positionals(after, PIP_VALUE_FLAGS | {"-G"}) if not pip_pinned(s) and not node_pinned(s)], []
+    if tool in ("conda", "mamba", "micromamba") and verb in ("install", "create"):
+        names = positionals(after, {"-n", "--name", "-p", "--prefix", "-c", "--channel", "-f", "--file"})
+        return [s for s in names if not re.search(r"=\d", s)], []
+    if tool == "cargo" and verb in ("install", "add"):
+        names = positionals(after, {"--version", "--vers", "--git", "--rev", "--tag", "--branch", "--path", "--root",
+                                    "--features", "-F", "--target", "--profile", "-j", "--jobs", "--registry",
+                                    "--index", "--rename", "-p", "--package", "--manifest-path", "--bin", "--example"})
+        if flag_values(args, {"--path"}) or (exact or flag_values(args, {"--vers"})):
+            bad = []
+        else:
+            bad = [s for s in names if not node_pinned(s)] or (["a git source with no --rev"] if "--git" in args else [])
+        if verb == "install" and names and "--locked" not in args and not flag_values(args, {"--path"}):
+            bad.append(f"{names[0]} without --locked (its dependencies float)")
+        return bad, []
+    if tool == "go" and verb in ("install", "get", "run"):
+        bad = []
+        for s in pos[1:2] if verb == "run" else pos[1:]:
+            path, at, ver = s.partition("@")
+            remote = "." in path.split("/")[0] and not LOCAL_SPEC.match(s) and not path.endswith(".go")
+            if remote and (at or verb == "get") and not re.match(r"^(v\d+\.\d+\.\d+|none$|[0-9a-f]{12,40}$|\$)", ver):
+                bad.append(s)
+        return bad, []
+    if tool == "gem" and verb == "install":
+        return ([] if exact else [s for s in positionals(after, {"-v", "--version", "-i", "-n", "--source"})
+                                  if not LOCAL_SPEC.match(s) and not s.endswith(".gem") and not re.search(r":\d", s)]), []
+    if tool == "bundle" and verb == "add":
+        return ([] if exact else pos[1:2]), []
+    if tool == "composer":
+        if verb == "global":
+            verb, pos = (pos[1] if len(pos) > 1 else ""), pos[1:]
+        if verb == "require":
+            return [s for s in pos[1:] if "/" in s and not re.search(r"[:=]v?\d+\.\d+\.\d+|#[0-9a-f]{40}", s)], []
+    if tool == "dotnet" and (verb in ("add", "package") and "package" in pos or pos[:2] == ["tool", "install"]):
+        names = pos[pos.index("package") + 1:] if "package" in pos else pos[2:]
+        names = [n for n in names if n not in ("add", *version)]
+        return ([] if exact else [n for n in names[:1] if not node_pinned(n)]), []
+    if tool in ("winget", "choco", "scoop") and verb in ("install", "upgrade", "add"):
+        names = flag_values(args, {"--id"}) or positionals(after, {"--source", "-s", "--scope", "--version"})
+        return ([] if exact else [n for n in names[:1] or ["everything"] if not (tool == "scoop" and node_pinned(n))]), []
+    if tool in ("install-module", "install-script", "install-package", "install-psresource"):
+        return ([] if exact else [pos[0] if pos else "a module"]), []
+    if tool in ("code", "codium", "cursor"):
+        return [s for s in flag_values(args, {"--install-extension"}) if not node_pinned(s) and not s.endswith(".vsix")], []
+    if tool == "gh" and pos[:2] == ["extension", "install"]:
+        return ([] if exact else pos[2:3]), []
+    if tool == "helm" and verb in ("install", "upgrade", "pull", "template"):
+        charts = [p for p in pos if re.match(r"(oci://|https?://|[\w-]+/[\w-]+$)", p)]
+        if "--repo" in args or charts:
+            return ([] if exact else charts or ["the chart"]), []
+    if tool == "claude" and "--" in args:
+        return unpinned_specs(args[args.index("--") + 1:], start)
+    return [], []
+
+
+LOCKED_NODE = re.compile(r"\b(npm\s+(ci|install|i)|pnpm\s+(install|i)|yarn\s+install|bun\s+(install|ci))\b(?![ \t]+[\w@])")
+
+
+# What to run instead: (look the version up, install it). <v> is that version.
+PIN_FIX = [
+    (("npx", "bunx", "pnpx"), "npm view <pkg> version", "npx <pkg>@<v>"),
+    (("npm", "pnpm", "yarn", "bun", "corepack"), "npm view <pkg> version", "{tool} … <pkg>@<v>"),
+    (("uvx",), "pip index versions <pkg>", "uvx <pkg>@<v>"),
+    (("pip", "uv", "pipx", "poetry", "pdm"), "pip index versions <pkg>", "{tool} … <pkg>==<v>"),
+    (("cargo",), "cargo search <pkg>", "cargo install <pkg>@<v> --locked"),
+    (("go",), "go list -m -versions <module>", "go install <module>@v<v>"),
+    (("gem",), "gem search -e <pkg>", "gem install <pkg> -v <v>"),
+    (("composer",), "composer show --all <pkg>", "composer require <pkg>:<v>"),
+    (("dotnet",), "dotnet package search <pkg>", "dotnet … <pkg> --version <v>"),
+    (("winget", "choco", "scoop"), "{tool} search <pkg>", "{tool} install <pkg> --version <v>"),
+    (("helm",), "helm search repo <chart>", "helm … --version <v>"),
+]
+
+
+def pin_hint(argv: list[str], bad: list[str]) -> str:
+    tool = re.sub(r"[\d.]+$", "", tool_name(argv[0]))
+    if tool in ("python", "py"):
+        tool = "pip"
+    look, form = next(((a, b) for names, a, b in PIN_FIX if tool in names), ("the project's releases", "the exact version"))
+    fix = f"Look the version up (`{look}`), then `{form}`.".replace("{tool}", tool)
+    return f"`{tool}` would install unpinned software: {', '.join(dict.fromkeys(bad))}. {fix}"
+
+
+def script_installs(text: str) -> list[str]:
+    """Unpinned installs in a workflow or Dockerfile script. The runner's or base
+    image's own package manager is left out: its pin is the image."""
+    locked = bool(LOCKED_NODE.search(text))
+    out = list(piped_installers(text))
+    for argv in simple_commands(text):
+        bad = unpinned_specs(argv, None, locked)[0]
+        if bad:
+            out.append(f"{tool_name(argv[0])}: {', '.join(bad)}")
+    return out
+
+
+def piped_installers(text: str, ps: bool = False, depth: int = 0) -> list[str]:
+    """`curl … | sh` and its spellings: a download run before anyone could check it."""
+    if depth > 3 or not re.search(r"curl|wget|iwr|irm|invoke-|downloadstring", text, re.I):
+        return []
+    body = text if ps or "<<" not in text else split_heredocs(text)[0]
+    hit = False
+    for line in (body if ps else re.sub(r"\\\r?\n", " ", body)).splitlines():
+        lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|()")
+        lexer.whitespace_split = True
+        lexer.commenters = "#"
+        if ps:
+            lexer.escape = ""
+        try:
+            tokens = list(lexer)
+        except ValueError:
+            tokens = line.split()
+        stage: list[str] = []
+        fetched = False  # an earlier stage of this pipeline downloads
+        for tok in [*tokens, ";"]:
+            if not set(tok) <= set(";&|()"):
+                stage.append(tok)
+                continue
+            words = strip_wrappers(stage) or [""]
+            name, rest = tool_name(words[0]), drop_redirects(words[1:])
+            plain = [a for a in rest if not a.startswith("-")]
+            if fetched and (name in STDIN_SHELLS and (not plain or "-s" in rest) and "-c" not in rest
+                            or STDIN_SCRIPTS.match(name) and (not rest or rest[0] == "-")):
+                hit = True
+            # `bash <(curl …)`, `iex (irm …)`, `. <(curl …)`
+            if tok.startswith("(") and (name in STDIN_SHELLS | {"source", ".", "eval"}):
+                following = tokens[tokens.index(tok):]
+                hit = hit or any(tool_name(t.lstrip("$(")) in DOWNLOADERS for t in following[1:3])
+            if name in STDIN_SHELLS | {"eval"}:
+                inner = " ".join(rest)
+                if re.search(r"(\$\(|`|<\()\s*(curl|wget|irm|iwr)\b|downloadstring\(", inner, re.I):
+                    hit = True
+                elif "-c" in rest:
+                    hit = hit or bool(piped_installers(inner, ps, depth + 1))
+            fetched = tok == "|" and (fetched or name in DOWNLOADERS)
+            stage = []
+        if ps and re.search(r"\b(iex|invoke-expression)\b.*\bdownloadstring\(|\bdownloadstring\(.*\|\s*(iex|invoke-expression)\b",
+                            line, re.I):
+            hit = True
+    return ["this downloads a script and runs it unchecked. Download a named version to a file, compare its published "
+            "checksum, then run the file (SECURITY_REFERENCE.md, \"Pin every install\")."] if hit else []
+
+
+def install_checks(argv: list[str], text: str, cwd: str) -> tuple[list[str], list[str]]:
+    """A13 for one command: (deny, ask)."""
+    argv = drop_redirects(argv)
+    if not argv:
+        return [], []
+    tool, args = tool_name(argv[0]), argv[1:]
+    if tool in ("docker", "podman"):
+        return docker_install_checks(args, text, cwd)
+    bad, from_files = unpinned_specs(argv, cwd, bool(LOCKED_NODE.search(text)))
+    asks = [f"this installs from a file with unpinned entries: {'; '.join(from_files[:5])}. "
+            "Pinning them first is the fix."] if from_files else []
+    verbs = [a for a in args if not a.startswith("-")]
+    if verbs and verbs[0] in SYSTEM_INSTALL.get(tool, ()) or tool == "pacman" and any(a.startswith(("-S", "-U")) for a in args):
+        asks.append(f"`{tool} {' '.join(verbs)}` changes this machine's system packages, at whatever version the "
+                    "package manager has today. The user decides.")
+    return ([pin_hint(argv, bad)] if bad else []), asks
+
+
+def docker_install_checks(args: list[str], text: str, cwd: str) -> tuple[list[str], list[str]]:
+    words = docker_words(args)
+    rest = args[args.index(words[-1]) + 1:] if words else []
+    if words[:1] == ["container"] or words[:1] == ["compose"]:
+        words = words if words[0] == "compose" else words[1:]
+    elif words == ["image"] and rest[:1] == ["pull"]:
+        words, rest = ["pull"], rest[1:]
+    verb = words[0] if words else ""
+    inner: list[str] = []
+    if verb in ("run", "create", "pull"):
+        image, inner = docker_image(rest)
+        built = image and re.search(r"\bbuild\b[^;&|\n]*(-t|--tag)[= ]\s*[\"']?" + re.escape(image) + r"[\"'\s]", text)
+        never = "--pull=never" in rest or "never" in flag_values(rest, {"--pull"})
+        if image and not image_pinned(image) and not built and not never:
+            return [f"docker image `{image}` has no version tag or digest, so it is whatever the registry serves today. "
+                    "Name a version (or @sha256:…). For an image built on this machine, add --pull=never."], []
+    elif verb == "exec":
+        inner = docker_image(rest)[1]
+    elif verb in ("build", "buildx"):
+        name = next(iter(flag_values(rest, {"-f", "--file"})), "")
+        dirs = [p for p in positionals(rest, {"-t", "--tag", "-f", "--file", "--build-arg", "--target", "--platform",
+                                              "--label", "--secret", "--progress", "--network", "-o", "--output",
+                                              "--cache-from", "--cache-to", "--builder"}) if p != "build"]
+        path = os.path.join(cwd, name) if name else os.path.join(cwd, dirs[0] if dirs else ".", "Dockerfile")
+        found = dockerfile_findings(read(path) or "")
+        return [], ([f"this builds from a Dockerfile with unpinned entries: {'; '.join(found[:5])}. "
+                     "Pinning them first is the fix."] if found else [])
+    elif verb == "compose" and words[1:2] and words[1] in ("up", "create", "run", "pull", "build"):
+        pdir = next(iter(flag_values(args, {"--project-directory"})), None)
+        path = compose_file(args, os.path.join(cwd, os.path.expanduser(pdir)) if pdir else cwd)
+        found = compose_findings(read(path) or "") if path else []
+        return [], ([f"this starts a compose file with unpinned images: {'; '.join(found[:5])}. "
+                     "Pinning them first is the fix."] if found else [])
+    bad = [b for a in unwrap(inner, 0) for b in unpinned_specs(a, None)[0]] if inner else []
+    return ([pin_hint(inner, bad)] if bad else []), []
+
+
+PINNED_FILES = [
+    (re.compile(r"(^|[/\\])((Docker|Container)file[^/\\]*|[^/\\]+\.[Dd]ockerfile)$"), dockerfile_findings),
+    (re.compile(r"(^|[/\\])(docker-)?compose[^/\\]*\.ya?ml$"), compose_findings),
+    (re.compile(r"(^|[/\\])(requirements|constraints)[^/\\]*\.txt$"), requirement_findings),
+    (re.compile(r"(^|[/\\])package\.json$"), package_json_findings),
+    (re.compile(r"(^|[/\\])\.pre-commit-config\.ya?ml$"),
+     lambda text: [m.group(0).strip() for m in re.finditer(r"^\s*rev:\s*['\"]?(?![0-9a-f]{40}\b)\S+", text, re.M)]),
+]
+
+
+def pinned_edit_check(tool: str, inp: dict) -> tuple[str, str] | None:
+    """B10: an edit may not add an unpinned image, package or install line."""
+    path = inp.get("file_path") or ""
+    scan = next((f for pat, f in PINNED_FILES if pat.search(path)), None)
+    if scan is None:
+        return None
+    current = read(path)
+    added = Counter(scan(new_content(tool, inp, current))) - Counter(scan(current or ""))
+    if not added:
+        return None
+    return ("deny", f"this edit to {os.path.basename(path)} adds unpinned software. Look the current version up and "
+                    "name it exactly (SECURITY_REFERENCE.md, \"Pin every install\"):\n- " + "\n- ".join(added))
+
+
 # --- B8: workflow files -------------------------------------------------------
 
 # The mechanical half of the workflow review checklist (WORKFLOW_REFERENCE.md):
@@ -1568,7 +2086,8 @@ def file_edit_check(tool: str, inp: dict, root: str | None) -> tuple[str, str] |
 # raised, so fixing one thing in an old, unhardened workflow isn't held hostage
 # to everything else wrong with it.
 # Gitea and Forgejo Actions use the same syntax from their own folders (FORGE_GITEA.md).
-WORKFLOW_PATH = re.compile(r"(^|[/\\])\.(github|gitea|forgejo)[/\\]workflows[/\\][^/\\]+\.ya?ml$")
+WORKFLOW_PATH = re.compile(r"(^|[/\\])\.(github|gitea|forgejo)[/\\]"
+                           r"(workflows[/\\][^/\\]+\.ya?ml|actions[/\\](.+[/\\])?action\.ya?ml)$")
 SHA_PIN = re.compile(r"^[0-9a-f]{40}$")
 # HACS's own guidance is to run hacs/action at @main (WORKFLOW_REFERENCE.md,
 # Security) — the one documented exception to SHA pinning.
@@ -1604,7 +2123,7 @@ def step_has(lines: list[str], at: int, key: str) -> bool:
 def workflow_problems(text: str) -> tuple[list[str], list[str]]:
     """(deny, ask) problems in one workflow file."""
     found = workflow_findings(text)
-    return [t for _, d, t in found if d], [t for _, d, t in found if not d]
+    return [f"[{s}] {t}" for s, d, t in found if d], [f"[{s}] {t}" for s, d, t in found if not d]
 
 
 def pin_severity(action: str, version: str) -> str:
@@ -1644,7 +2163,11 @@ def workflow_findings(text: str) -> list[tuple[str, bool, str]]:
         if not m:
             continue
         ref = m.group(3)
-        if ref.startswith(("./", "docker://")):
+        if ref.startswith("./"):
+            continue
+        if ref.startswith("docker://"):
+            if "@sha256:" not in ref:
+                out.append(("Critical", True, f"`{ref}` is not pinned to an @sha256: digest"))
             continue
         action, _, version = ref.partition("@")
         if not SHA_PIN.match(version) and "/".join(action.split("/")[:2]) not in UNPINNED_OK:
@@ -1652,12 +2175,82 @@ def workflow_findings(text: str) -> list[tuple[str, bool, str]]:
         if action == "actions/checkout" and not step_has(lines, n, "persist-credentials"):
             # Keyed without the ref, so re-pinning a legacy checkout isn't "new".
             out.append(("High", True, "a checkout without `persist-credentials: false`"))
-    if not re.search(r"^\s*permissions:", text, re.M):
+    scripts = "\n".join(re.sub(r"\$\{\{.*?\}\}", "$EXPR", x) for x in scripts_by_line(lines) if x)
+    out.extend(("High", True, "a run: script installs unpinned software: " + p) for p in script_installs(scripts))
+    out.extend(("High", True, f"image `{m.group(1)}` has no version tag or digest")
+               for m in re.finditer(r"^\s+(?:container|image):[ \t]*['\"]?([^\s'\"#{}]+)", text, re.M)
+               if "jobs:" in text and not image_pinned(m.group(1)))
+    # A composite action has no jobs, so no permissions block or timeout of its own.
+    if re.search(r"^jobs:", text, re.M) and not re.search(r"^\s*permissions:", text, re.M):
         out.append(("High", False, "no `permissions:` block, so every job gets the repo's default token scope"))
     out.extend(("High", False, f"job `{name}` has no `timeout-minutes`") for name in jobs_without_timeout(text))
     out.extend(("Medium", False, f"job `{name}` runs ./gradlew without validating the wrapper jar first "
                 "(add gradle/actions/wrapper-validation, or setup-gradle without `validate-wrappers: false`)")
                for name in jobs_running_unvalidated_gradlew(text))
+    out.extend(("Medium", True, p) for p in repeated_work(text))
+    return out
+
+
+HEAVY = re.compile(r"(npm (ci|install|i|test|run \S+)|(pnpm|yarn)( \S+)?|pip3? install|dotnet (restore|build|test|publish)|"
+                   r"\S*gradlew? |pytest|cargo (build|test)|go (build|test)|docker (buildx )?build|make( |$)|"
+                   r"(bash |sh |\./)\S+\.sh)")
+CACHES = (("setup-node", re.compile(r"^(npm (ci|install|i)|pnpm (install|i)|yarn( install)?)\b"), "cache: npm"),
+          ("setup-python", re.compile(r"^(python3? -m )?pip3? install .*-r "), "cache: pip"))
+
+
+def triggers(text: str) -> dict[str, str]:
+    """{event: the YAML under it} from the top-level `on:`."""
+    m = re.search(r"^['\"]?on['\"]?:[ \t]*(.*)\n((?:[ \t]+.*\n|[ \t]*#.*\n|\n)*)", text + "\n", re.M)
+    if not m:
+        return {}
+    if m.group(1).split("#")[0].strip():
+        return {e: "" for e in re.findall(r"\w+", m.group(1).split("#")[0])}
+    found: dict[str, str] = {}
+    col, name = None, None
+    for line in m.group(2).splitlines():
+        line = re.sub(r"(^|\s)#.*", "", line)
+        if not line.strip():
+            continue
+        col = indent_of(line) if col is None else col
+        if indent_of(line) == col:
+            name, _, rest = line.strip().lstrip("- ").partition(":")
+            found[name] = rest
+        elif name:
+            found[name] += "\n" + line
+    return found
+
+
+def repeated_work(text: str) -> list[str]:
+    """The same expensive work done twice for one commit (WORKFLOW_REFERENCE.md,
+    Efficiency). Only what the file itself proves: a build hidden inside a
+    script is the audit's to trace."""
+    out = []
+    on = triggers(text)
+    push = on.get("push")
+    if "pull_request" in on and push is not None and "head.repo" not in text:
+        every = re.search(r"['\"]\*\*?['\"]", push.split("paths")[0].split("tags")[0])
+        if every or not re.search(r"\b(branches|tags)(-ignore)?:", push):
+            out.append("`push` on every branch plus `pull_request` runs everything twice for each PR push "
+                       "(limit push to the default branch, and keep workflow_dispatch for a branch with no PR)")
+    for name, lines in job_bodies(text)[1].items():
+        ran: list[str] = []
+        elsewhere = any("working-directory:" in x for x in lines)
+        for n, script in enumerate(scripts_by_line(lines)):
+            cmd = " ".join((script or "").split("#", 1)[0].split())
+            # A conditional step may be the other half of an either/or.
+            if not cmd or step_has(lines, n, "if"):
+                continue
+            elsewhere = elsewhere or bool(re.search(r"(^|[;&|(]\s*)(cd|pushd)\s", cmd))
+            if HEAVY.match(cmd + " ") and cmd in ran and not elsewhere:
+                out.append(f"job `{name}` runs `{cmd}` twice")
+            ran.append(cmd)
+        if "pull_request" not in on:
+            continue  # A release workflow builds without a cache on purpose: a poisoned one would ship.
+        for action, installs, fix in CACHES:
+            at = [n for n, x in enumerate(lines) if re.search(r"uses:\s*['\"]?actions/" + action + "@", x)]
+            if at and any(installs.match(c) for c in ran) \
+                    and not any("cache" in x for x in lines):
+                out.append(f"job `{name}` installs its dependencies with no cache (`{fix}` on {action})")
     return out
 
 
@@ -1752,10 +2345,10 @@ def workflow_edit_check(tool: str, inp: dict) -> tuple[str, str] | None:
     deny, ask = added(new_deny, old_deny), added(new_ask, old_ask)
     where = os.path.basename(path)
     if deny:
-        return ("deny", f"this edit to {where} adds what the workflow checklist rates Critical "
-                        "(WORKFLOW_REFERENCE.md, Template best practices):\n- " + "\n- ".join(deny + ask))
+        return ("deny", f"this edit to {where} adds workflow problems. Fix each one "
+                        "(WORKFLOW_REFERENCE.md, Audit procedure step 3):\n- " + "\n- ".join(deny + ask))
     if ask:
-        return ("ask", f"this edit to {where} adds what the workflow checklist rates High:\n- " + "\n- ".join(ask))
+        return ("ask", f"this edit to {where} adds workflow problems the user has to accept:\n- " + "\n- ".join(ask))
     return None
 
 
@@ -1767,14 +2360,25 @@ WRITE_HINT = re.compile(r"(>|\btee\b|\bsed\s+-i|\bperl\s+-[a-z]*i|\bcp\b|\bmv\b|
                         r"\[(system\.)?io\.file\]::)", re.I)
 
 
+def path_text(text: str) -> str:
+    """Text with every spelling of a Windows path made alike, for a substring test:
+    `C:\\Users\\me`, `C:/Users/me` and Git Bash's `/c/Users/me` (WSL's `/mnt/c/…`)."""
+    out = re.sub(r"[/\\]+", "/", text)
+    out = re.sub(r"(?<![\w./])(?:/mnt)?/([A-Za-z])/", r"\1:/", out)
+    # Drive-letter paths ignore case; POSIX ones don't.
+    return re.sub(r"(?<!\w)[A-Za-z]:/[^\s'\"]*", lambda m: m.group(0).lower(), out)
+
+
 def bash_protected_check(cmd: str) -> tuple[str, str] | None:
     home = os.path.expanduser("~")
-    cmd = re.sub(r"(?<![\w/])~(?=/|\s|$)", home, cmd).replace("${HOME}", home).replace("$HOME", home)
+    # A function, not a string: re.sub reads `\U` in a Windows path as an escape and raises.
+    cmd = re.sub(r"(?<![\w/])~(?=[/\\]|\s|$)|\$\{HOME\}|\$HOME\b|\$\{?env:USERPROFILE\}?|%USERPROFILE%",
+                 lambda _: home, cmd, flags=re.I)
     # `git rm --cached` only untracks the file (SESSION_START.md); it never writes it.
     cmd = re.sub(r"\bgit\s+(-C\s+\S+\s+)?rm\s+(-r\s+)?--cached\s+(-r\s+)?(--\s+)?[^\s;&|<>`$()]*dev-skills-gates\.md(?=\s|$|[;&|])",
                  "", cmd)
     plugin = os.environ.get("CLAUDE_PLUGIN_ROOT")
-    enforcement = bool(re.search(r"\.claude[^/\\\s]*[/\\]settings(\.local)?\.json", cmd)) or bool(plugin and plugin in cmd)
+    enforcement = bool(re.search(r"\.claude[^/\\\s]*[/\\]settings(\.local)?\.json", cmd)) or bool(plugin and path_text(plugin) in path_text(cmd))
     gate = "dev-skills-gates.md" in cmd
     hint = WRITE_HINT.search(cmd.replace("2>&1", "").replace(">/dev/null", "").replace("2>/dev/null", ""))
     if enforcement and hint:
@@ -1804,7 +2408,7 @@ def bash_protected_check(cmd: str) -> tuple[str, str] | None:
     added = [ln.strip() for ln in cmd.splitlines() if any(re.search(p.pattern.lstrip("^"), ln) for p, _ in SENSITIVE)]
     added += [m.group(0).strip() for m in WAIVER.finditer(cmd)]
     if added:
-        return ("ask", "this shell command may write a waiver, an enforcement decline or a host-network approval "
+        return ("ask", "this shell command may write a gate-file line only the user can approve (a waiver, a decline, an approval) "
                        "into the gate file. Make that change with Edit/Write so the user sees it:\n"
                        + "\n".join(f"  + {a}" for a in added[:5]))
     # A routine shell write would pass here and then stop at Claude Code's own
@@ -1909,7 +2513,7 @@ def mcp_kind(name: str) -> str | None:
 
 
 def self_hosted_ask(labels: list[str]) -> str:
-    return ("the gate file's Forge: row is a self-hosted forge, so Claude runs this tag or ref operation "
+    return ("this repo is on a self-hosted forge, so Claude runs this tag or ref operation "
             "only on your yes, each time (FORGE_REFERENCE.md): " + ", ".join(dict.fromkeys(labels)))
 
 
@@ -1948,18 +2552,26 @@ def pre_tool(payload: dict) -> NoReturn:
             res = workflow_edit_check(tool, inp)
             if res:
                 pre_decision(*res)
+            res = pinned_edit_check(tool, inp)
+            if res:
+                pre_decision(*res)
             res = owned_path_check(inp, root, gates)
             if res:
                 pre_decision(*res)
         allow()
 
     if gates.declined:
+        # B5 stays: declining the checks for a session never opens the settings or the checks to a silent edit.
+        res = bash_protected_check(inp.get("command") or "") if tool in ("Bash", "PowerShell") else None
+        if res:
+            pre_decision(*res)
         allow()
 
     if tool in ("Bash", "PowerShell"):
         cmd = inp.get("command") or ""
         res = bash_protected_check(cmd)
-        problems = []
+        problems = piped_installers(cmd, ps=tool == "PowerShell")
+        asks = []
         user_ops = []  # tag / ref operations a self-hosted forge lets Claude run, on the user's yes
         cur: str | None = cwd
         for argv in simple_commands(cmd, ps=tool == "PowerShell"):
@@ -1977,20 +2589,28 @@ def pre_tool(payload: dict) -> NoReturn:
             elif ops:
                 problems.extend(gate_problems(ops, here_gates, presented=False, text_for_fork=cmd))
                 user_ops.extend(o.label for o in ops if o.kind == "user_only")
+                if any(o.forced and o.kind != "user_only" for o in ops):
+                    asks.append("this force-pushes, which can drop commits from the remote branch. It needs its "
+                                "own yes, on top of the commit approval (SKILL.md, Operating modes).")
             staged = gate_file_add_check(argv)
             if staged:
                 problems.append(staged)
             problems.extend(docker_checks(argv, cmd, here or cwd, here_gates))
+            unpinned, unsure = install_checks(argv, cmd, here or cwd)
+            problems.extend(unpinned)
+            asks.extend(unsure)
         if problems:
             pre_decision("deny", "blocked:\n- " + "\n- ".join(problems))
-        if user_ops and not (res and res[0] == "deny"):
-            pre_decision("ask", self_hosted_ask(user_ops) + (f"\nAlso: {res[1]}" if res else ""))
-        if res:
+        if res and res[0] == "deny":
             pre_decision(*res)
-        for argv in simple_commands(cmd, ps=tool == "PowerShell"):
-            handoff = handoff_add_check(argv)
-            if handoff:
-                pre_decision("ask", handoff)
+        # One prompt that shows every reason, so approving one never hides another.
+        if res:
+            asks.insert(0, res[1])
+        if user_ops:
+            asks.insert(0, self_hosted_ask(user_ops))
+        asks.extend(filter(None, (handoff_add_check(a) for a in simple_commands(cmd, ps=tool == "PowerShell"))))
+        if asks:
+            pre_decision("ask", "\nAlso: ".join(dict.fromkeys(asks)))
         allow()
 
     m = re.match(r"^mcp__(.+)__([a-z_]+)$", tool)
@@ -2002,11 +2622,17 @@ def pre_tool(payload: dict) -> NoReturn:
         if kind:
             op = Op(kind, label, "tag creation" if name == "create_tag" else "ref operation")
             op.is_gh = True
-            op.publishes = name in ("create_release", "create_tag")
+            op.publishes = kind == "release" and name.endswith("_release") or name == "create_tag"
+            op.tag = inp.get("tag_name") or inp.get("tag") or op.tag
             op.targets_default = bool(re.match(r"^(merge_|enable_.*auto_merge|accept_merge)", name))
+            if re.match(r"^(push_files|create_or_update_file|(create|update|delete)_file|create_commit)$", name) and \
+                    (inp.get("branch") or inp.get("branch_name")) in {None, *default_branches(gates.root)}:
+                op.kind, op.label, op.targets_default = "release", f"{name} on the default branch", True
             owner, repo = inp.get("owner"), inp.get("repo")
             if owner and repo:
                 op.gh_repos = [f"{owner}/{repo}"]
+            elif "/" in str(inp.get("project_id") or ""):
+                op.gh_repos = [str(inp["project_id"])]
             problems = gate_problems([op], gates, presented=False, text_for_fork="GH_REPO=" if op.gh_repos else "")
             if problems:
                 pre_decision("deny", "blocked:\n- " + "\n- ".join(problems))
@@ -2021,7 +2647,7 @@ FENCE = re.compile(r"^(\s*)(```|~~~)")
 BAD_URL = re.compile(r"https?://(localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|\[::1\]|172\.1[7-9](?:\.\d{1,3}){2})(?=[:/\s)`'\"\]]|$)", re.I)
 GIT_CMD = re.compile(r"(^|&&|\|\||[;|(])\s*(sudo\s+|env\s+)?(git\s+(-C\s+\S+\s+)?(add|commit|push|pull|checkout|switch|"
                      r"branch|merge|rebase|tag|reset|clone|remote|stash|cherry-pick|revert)"
-                     r"|gh\s+(pr|release|api|repo|run|issue|auth|workflow)|glab\s+(mr|release|api)|tea\s+(pr|pulls?|releases?))\b", re.M)
+                     r"|gh\s+(pr|release|api|repo|run|issue|auth|workflow)|glab\s+(mr|release|api)|gt\s+(pr|release|api|repo)|tea\s+(pr|pulls?|releases?))\b", re.M)
 # A block of reads only (git status/log/diff/fetch, ls-remote) is not policed as a run block
 # unless it is labeled one: a bounce costs a whole model request.
 NO_REPLY = re.compile(r"no need to reply|(don'?t|do not) need to (reply|tell me|answer)|nothing (you need )?to reply", re.I)
@@ -2272,9 +2898,10 @@ if __name__ == "__main__":
         # Fail closed where it matters: a git, gh, glab, tea or docker command, a
         # forge API call, or a forge MCP write. Everything else goes through, so a
         # bug here can't stop the user editing the gate file to decline enforcement.
-        risky = re.search(r'(^|[^A-Za-z])(git|gh|glab|tea|docker)\s|(curl|wget)\s[^"]*(/api/v[134]/|api\.github\.com)'
+        risky = re.search(r'(^|[^A-Za-z])(git|gh|glab|tea|gt|docker)\s|(curl|wget)\s[^"]*(/api/v[134]/|api\.github\.com)'
                           r'|"tool_name":\s*"mcp__[^"]*(github|gitlab|gitea|forgejo)', RAW["text"], re.I)
         if len(sys.argv) > 1 and sys.argv[1] == "pre-tool" and risky:
             pre_decision("deny", f"the enforcement check itself failed ({type(exc).__name__}: {exc}). "
                                  "Blocked rather than allowed. Report it, or decline enforcement for this session.")
-        sys.exit(0)
+        emit({"systemMessage": f"⚠️ dev-skills enforcement: the check crashed ({type(exc).__name__}: {exc}), so this "
+                               "step went through UNCHECKED. Report it: every later one may be unchecked too."})

@@ -53,10 +53,10 @@ current lockfile:
 | Rust | `cargo audit` |
 | PHP | `composer audit` (reads `composer.lock`) |
 | Go | `govulncheck ./...` |
-| Swift | `osv-scanner scan source .`: reads `Package.resolved`, which must be committed (Xcode keeps it under `<App>.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/`) |
+| Swift | `osv-scanner scan source -r .`: reads `Package.resolved`, which must be committed (Xcode keeps it under `<App>.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/`) |
 | .NET | `dotnet list package --vulnerable --include-transitive` |
-| Java | `mvn org.owasp:dependency-check-maven:check` / `./gradlew dependencyCheckAnalyze` |
-| Any | `osv-scanner scan source .` |
+| Java | `mvn org.owasp:dependency-check-maven:<version>:check` / `./gradlew dependencyCheckAnalyze` |
+| Any | `osv-scanner scan source -r .` |
 | Docker image | `trivy image --config trivy.yaml --ignorefile .trivyignore.yaml <image>` on the Gate 2 test image (the same config the workflows use, `WORKFLOW_DOCKER.md`) |
 
 **Trivy run from its container, locally:** write the image to a tarball and
@@ -66,7 +66,7 @@ denied`): `mkdir -p <scratch>/trivy-cache && docker save <image> -o
 <scratch>/img.tar`, then `docker run --rm --label
 dev-skills.test="$CLAUDE_CODE_SESSION_ID" --user "$(id -u):$(id -g)" -v
 <scratch>/img.tar:/img.tar:ro -v <scratch>/trivy-cache:/cache -e
-TRIVY_CACHE_DIR=/cache aquasec/trivy:<pinned> image --input /img.tar`. To
+TRIVY_CACHE_DIR=/cache aquasec/trivy:<version>@sha256:<digest> image --input /img.tar`. To
 compare two scans, key findings on CVE + package + path, not Target (image
 names differ).
 
@@ -74,12 +74,16 @@ If no audit tool is available for the ecosystem, say so explicitly rather than
 passing the step in silence — an unaudited dependency tree is an unknown, and
 unknown is never "passed" (Section 2).
 
+**On the release track, also run the integrity audit**: `DEPENDENCY_AUDIT.md`
+checks that the pinned code is still what its publisher released, which no
+advisory lookup does.
+
 **The runtime is a dependency too, and no package audit reads it.** Find
 every pin of the interpreter or platform: `.nvmrc`, `.node-version`,
 `engines`, `node-version:`, `FROM node:`/`FROM php:`/`FROM python:`,
 `composer.json` `require.php` and `config.platform.php`, `.python-version`,
 `global.json`. Compare each with the newest patch of its line
-(`curl -sf https://endoflife.date/api/<product>.json`, field `latest`). A pin
+(`curl -sf https://endoflife.date/api/v1/products/<product>`, `latest.name`). A pin
 below it, with a security release in between (Node:
 `https://nodejs.org/dist/index.json` marks them `"security": true`; PHP and
 others: the release announcement), carries that release's worst severity:
@@ -287,56 +291,12 @@ not a suggestion to leave on the table:
 > between security gates. This is open and blocks the release track. Want me to
 > add one (`WORKFLOW_REFERENCE.md`), or do you want to waive it with a reason?
 
-#### Enabling Dependabot alerts — hand the user these steps, not a menu path
+#### Enabling Dependabot alerts
 
-GitHub only. On another forge the watch is Renovate plus an offline
-vulnerability database (`FORGE_REFERENCE.md`, onboarding step 7).
-
-Alerts and security updates are **repository settings, not a file**, so Claude
-cannot turn them on and adding `dependabot.yml` does not turn them on either.
-When the alerts endpoint returns `403`, or no credential in the session can
-reach it at all, that is an open finding — and an open finding blocks the
-release, so the user needs steps they can actually follow, not "Settings →
-Code security". Give them this, filled in with the real owner and repo:
-
-> **Enable Dependabot so the scan can run** — about a minute.
->
-> 1. Open `https://github.com/<OWNER>/<REPO>/settings/security_analysis`
->    (or: repo → **Settings** → **Advanced Security**, previously
->    **Code security and analysis**).
-> 2. **Dependency graph** — if there is an *Enable* button, press it first.
->    Everything below reads from it. It is already on and not switchable for
->    public repos; private repos must turn it on explicitly.
-> 3. **Dependabot alerts** → **Enable**. This is the half that finds CVEs.
-> 4. **Dependabot security updates** → **Enable**. This opens a PR that fixes
->    an alert, rather than only telling you about it.
-> 5. Check **Security** tab → **Dependabot** — it should list alerts, or say
->    there are none. A message that the feature is disabled means step 3 did
->    not take.
->
-> Then tell me and I will re-run the check.
-
-**Three cases that make this fail, and what to say about each:**
-
-- **The toggle is greyed out** — the repo is owned by an organization whose
-  settings control it. An org owner enables it at
-  `https://github.com/organizations/<ORG>/settings/security_analysis`, which
-  can apply to all repositories at once. The user may not be that person; say
-  so rather than sending them round the loop again.
-- **A private repo with no dependency graph** — step 2 is mandatory there.
-  Alerts will silently find nothing until it is on.
-- **"We have no dependencies, so this does not matter"** — check before
-  agreeing. The dependency graph covers **GitHub Actions workflows**, so a
-  repo with no package manifest at all still gets real advisory coverage for
-  the actions it pins. A repo with a `.github/workflows/` directory has
-  something to watch.
-
-**Verify rather than take "done" for an answer.** Re-run
-`GET /repos/{owner}/{repo}/dependabot/alerts`: `200` (even with an empty
-array) means alerts are on, `403` means they are not. If no credential in the
-session can reach that endpoint, say that plainly — the finding stays open on
-the user's word alone, or they waive it. Do not mark it fixed from an
-unverified "I turned it on".
+A `403` from the alerts endpoint, or no credential that can reach it, is an
+open finding, and only the user can turn alerts on. Read
+`WORKFLOW_DEPENDABOT.md`, "Enabling Dependabot alerts", and give them its steps
+filled in. Then re-read the endpoint: only a `200` closes the finding.
 
 **Code scanning: read the default branch, not only the PR.** A query scoped
 to a PR ref lists only alerts new against the base, so its `0` is not a
@@ -352,32 +312,7 @@ alert here, so the release PR is the last merge.
 #### Step 2 — Quality review
 
 Scan the changed code for every quality pattern in `QUALITY_REFERENCE.md`, plus
-`QUALITY_ANDROID.md` if Android matched (loaded above), and the checklist
-below:
-
-**Structure issues (flag and fix):**
-- Deep nesting (>3 levels) — flatten with early returns
-- God functions (>~40 lines or multiple responsibilities) — split
-- Circular dependencies — restructure
-- Hidden side effects in getters or utility functions — rename or separate
-- Copy-pasted logic that should be shared — extract
-
-**Performance issues (flag and fix):**
-- N+1 queries — batch with IN/ANY or joins
-- Wrong data structures (lists for lookups instead of sets/dicts)
-- String concatenation in loops — use join/builders
-- Recomputation in loops (regex, config, API calls) — compute once
-- Allocations in hot paths — move constants to module level
-- Loading everything when a subset is needed — SELECT specific columns, paginate
-- Blocking I/O on async event loops — use async alternatives
-- Unbounded caches — use lru_cache with maxsize
-- Missing database indexes on queried columns
-- Event listeners never cleaned up — add teardown
-
-**Container / build issues (flag and fix):**
-- Dockerfile hardcodes package names instead of installing from dependency file — switch to `pip install -r requirements.txt` / `npm ci`
-- New import added but package missing from dependency file — add it
-- Dockerfile and dependency file list different packages — reconcile to one source of truth
+`QUALITY_ANDROID.md` if Android matched (both loaded above).
 
 Report quality findings separately from security:
 

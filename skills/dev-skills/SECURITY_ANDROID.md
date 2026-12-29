@@ -117,16 +117,15 @@ db.query("SELECT * FROM users WHERE id = ?", arrayOf(userId))
 val prefs = getSharedPreferences("auth", MODE_PRIVATE)
 prefs.edit().putString("api_token", token).apply()
 
-// good — EncryptedSharedPreferences
-val masterKey = MasterKey.Builder(context)
-    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-    .build()
-val prefs = EncryptedSharedPreferences.create(
-    context, "auth_encrypted", masterKey,
-    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-)
-prefs.edit().putString("api_token", token).apply()
+// good — Tink encrypts it, with a key the Android Keystore holds
+AeadConfig.register()
+val aead = AndroidKeysetManager.Builder()
+    .withSharedPref(context, "auth_keyset", "auth_keyset_prefs")
+    .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
+    .withMasterKeyUri("android-keystore://auth_master_key")
+    .build().keysetHandle.getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+val sealed = aead.encrypt(token.toByteArray(), "api_token".toByteArray())
+prefs.edit().putString("api_token", Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
 ```
 
 ---

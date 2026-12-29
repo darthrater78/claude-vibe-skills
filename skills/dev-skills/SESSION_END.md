@@ -20,7 +20,7 @@ on (`SESSION_START.md`). If the row is missing, say so and diff against
 git status -sb; git diff --stat <start>; git log --oneline origin/<default>..HEAD; git ls-remote --tags origin "v<version>"; cat .dev-skills-gates.md; docker ps --format '{{.Names}}'
 ```
 
-1. **Were source files modified this session?** (`git status`, `git diff`
+1. **Were tracked files modified this session?** (`git status`, `git diff`
    against `<start>`.) If not, skip the rest, including the token
    estimate: the session was exploratory or advisory.
 2. **Show the gate tracker.** Any gate not ✅ or ➖ N/A is unfinished work.

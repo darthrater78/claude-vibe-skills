@@ -278,12 +278,8 @@ After security passes, check:
    concepts, restructured workflows, and changed terminology must be reflected
    everywhere — not just in the changelog. Read the full README and flag any
    description that no longer matches.
-6. **Docker compose quickstart** (`SKILL.md` §10). This applies to Docker
-   projects. The README has the one-line `mkdir -p /opt/docker/<name>/…`
-   setup, then the compose block with only bind mounts under
-   `/opt/docker/<name>/`, the image pinned to this version, and its
-   explanations as `#` comments at the bottom of the YAML (not inline), then
-   the `compose.yaml` filename. A missing quickstart, a named volume or a
+6. **Docker compose quickstart** (Docker projects): check it against
+   `STANDARDS_REFERENCE.md`, item 5. A missing quickstart, a named volume or a
    `latest` tag blocks this gate.
 7. **README visuals and walkthroughs** — every release to the default
    branch, and before the release PR opens, never between merge and tag.

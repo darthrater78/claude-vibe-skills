@@ -10,7 +10,8 @@ in this repo up to date. Nothing is written to the audited repos.
 
 Only the mechanical rules run here: unpinned actions, `${{ }}` inside run:,
 checkout keeping its credential, no permissions: block, no timeout, ./gradlew
-before wrapper validation, each labeled with WORKFLOW_REFERENCE.md's severity
+before wrapper validation, the same work run twice for one commit, uncached
+PR installs, each labeled with WORKFLOW_REFERENCE.md's severity
 scale. The judgment rules (release gates, Docker scans, Dependabot, concurrency,
 docs-only CI, secrets on disk) stay Gate 3's. The issue is a work queue: one
 checklist per repo, worst repo first, worst finding first.

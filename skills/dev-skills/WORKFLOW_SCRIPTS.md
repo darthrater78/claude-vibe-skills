@@ -37,7 +37,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Docs-only changes skip the jobs below; a failed or unsure check runs them
@@ -82,13 +82,13 @@ jobs:
       # ADAPT: add for Python scripts
       # - name: Lint Python
       #   run: |
-      #     pip install ruff
+      #     pip install ruff==0.17.8  # current release: pip index versions ruff
       #     ruff check .
 
       # ADAPT: add for YAML-heavy repos
       # - name: Lint YAML
       #   run: |
-      #     pip install yamllint
+      #     pip install yamllint==1.38.0
       #     yamllint .
 ```
 

@@ -48,7 +48,10 @@ install **replaces the whole directory**: stale files from the old version
 must not survive. It refuses any target whose last path component is not
 `dev-skills`, so a wrong or empty `D` can never delete anything else. It **checks the `version:` line in the downloaded
 `SKILL.md` before touching the installed copy**, so a failed download or
-wrong asset leaves the old install in place (fail closed).
+wrong asset leaves the old install in place (fail closed). **`gh attestation
+verify` proves the file was built by this repo's release workflow.** It needs
+`gh`, signed in: without it, say the origin can't be verified and let the user
+choose whether to drop that line.
 
 Where the skill is installed decides what can be offered. Read it from
 this skill's base directory:
@@ -57,7 +60,7 @@ this skill's base directory:
 |---|---|---|
 | `~/.claude/skills/dev-skills` | the user, by hand | 1, 2, 3 |
 | `<repo>/.claude/skills/dev-skills` | the project | 1, 2, 3. The install changes tracked files, so it is a commit and goes through commit approval (`SKILL.md` Section 1) |
-| a path containing `/skills/synced/` | claude.ai sync (web, Desktop, CLI) | re-upload only: **Customize → Skills** on claude.ai. A local overwrite is replaced by the next sync. Option 1 becomes downloading the `.skill` file into the working directory for the user to upload |
+| a path containing `/skills/synced/` or `/plugins/synced/` | claude.ai sync (web, Desktop, CLI) | re-upload only: **Customize → Skills** on claude.ai. A local overwrite is replaced by the next sync. Option 1 becomes downloading the `.skill` file into the working directory for the user to upload |
 | anything else (plugin, unknown) | unknown | 2 and 3, and name the path |
 
 In a **remote container**, `~/.claude` dies with the container, so option 1
@@ -72,6 +75,7 @@ version without the `v`):
 V=2026.10.19 D="$HOME/.claude/skills/dev-skills"; t=$(mktemp -d) \
   && case "$D" in */dev-skills) ;; *) echo "refusing: $D is not a dev-skills dir" >&2; false ;; esac \
   && curl -fsSL -o "$t/dev-skills.skill" "https://github.com/darthrater78/claude-vibe-skills/releases/download/v$V/dev-skills.skill" \
+  && gh attestation verify "$t/dev-skills.skill" --repo darthrater78/claude-vibe-skills \
   && unzip -q "$t/dev-skills.skill" -d "$t/new" \
   && grep -qx "version: $V" "$t/new/SKILL.md" \
   && rm -rf "$D" && mkdir -p "$(dirname "$D")" && mv "$t/new" "$D" \
@@ -88,7 +92,7 @@ zsh, Git Bash, WSL, macOS and Termux, use the block above. For Windows
 PowerShell and pwsh:
 
 ```powershell
-$V='2026.10.19'; $D="$HOME\.claude\skills\dev-skills"; $t=Join-Path ([IO.Path]::GetTempPath()) "dev-skills-$V"; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue; New-Item -ItemType Directory $t | Out-Null; Invoke-WebRequest -UseBasicParsing "https://github.com/darthrater78/claude-vibe-skills/releases/download/v$V/dev-skills.skill" -OutFile "$t\dev-skills.zip"; Expand-Archive "$t\dev-skills.zip" "$t\new"; if ((Split-Path $D -Leaf) -eq 'dev-skills' -and (Select-String -Path "$t\new\SKILL.md" -Pattern "^version: $V$" -Quiet)) { Remove-Item -Recurse -Force $D -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force (Split-Path $D -Parent) | Out-Null; Move-Item "$t\new" $D; Select-String -Path "$D\SKILL.md" -Pattern '^version:' | Select-Object -First 1 } else { Write-Error "Downloaded file is not v$V; nothing was changed." }; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
+$V='2026.10.19'; $D="$HOME\.claude\skills\dev-skills"; $t=Join-Path ([IO.Path]::GetTempPath()) "dev-skills-$V"; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue; New-Item -ItemType Directory $t | Out-Null; Invoke-WebRequest -UseBasicParsing "https://github.com/darthrater78/claude-vibe-skills/releases/download/v$V/dev-skills.skill" -OutFile "$t\dev-skills.zip"; gh attestation verify "$t\dev-skills.zip" --repo darthrater78/claude-vibe-skills; $ok=($LASTEXITCODE -eq 0); if ($ok) { Expand-Archive "$t\dev-skills.zip" "$t\new" }; if ($ok -and (Split-Path $D -Leaf) -eq 'dev-skills' -and (Select-String -Path "$t\new\SKILL.md" -Pattern "^version: $V$" -Quiet)) { Remove-Item -Recurse -Force $D -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force (Split-Path $D -Parent) | Out-Null; Move-Item "$t\new" $D; Select-String -Path "$D\SKILL.md" -Pattern '^version:' | Select-Object -First 1 } else { Write-Error "Download is not a verified v$V; nothing was changed." }; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue
 ```
 
 (`Expand-Archive` only accepts a `.zip` name, hence the rename.) For a

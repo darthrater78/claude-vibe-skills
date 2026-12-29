@@ -33,7 +33,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Docs-only changes skip the jobs below; a failed or unsure check runs them
@@ -64,10 +64,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up JDK
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       # Also validates every Gradle wrapper jar in the repo against Gradle's
       # published checksums (validate-wrappers defaults to true), so a
@@ -79,9 +79,9 @@ jobs:
       # action, before its first ./gradlew. Every job that runs ./gradlew needs
       # one or the other:
       # - name: Validate Gradle wrapper
-      #   uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      #   uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
 
@@ -221,20 +221,19 @@ jobs:
           fi
 
       - name: Set up JDK
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       # Also validates every Gradle wrapper jar in the repo against Gradle's
       # published checksums (validate-wrappers defaults to true), so a
       # tampered gradle-wrapper.jar fails here instead of running.
-      # cache-provider: basic is the MIT-licensed actions/cache provider; the
-      # default "enhanced" one is proprietary and free only on public repos.
+      # A release restores no dependency cache: a poisoned one would ship.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-provider: basic
+          cache-disabled: true
 
       # ADAPT: for signed release builds, decode the keystore from a secret:
       # - name: Decode keystore

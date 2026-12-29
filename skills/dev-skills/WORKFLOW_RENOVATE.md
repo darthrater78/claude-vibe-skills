@@ -59,12 +59,12 @@ owners can't add one, so report it, `SCOPED_REPO.md`):
   `uses:` on a 40-character SHA with the version as a comment, which is the B8
   rule. `managerFilePatterns` adds the Gitea and Forgejo workflow folders.
   Older Renovate releases call it `fileMatch`, with plain regex strings:
-  check the version the forge runs (§3).
+  check the version in the workflow's image tag.
 - **Majors wait for a yes** on the dashboard: a major-version bump is its own
   change with its own gates (§4.1).
 - **LTS lines stay on LTS** (`SECURITY_REFERENCE.md`, "LTS lines"): give the
   runtime an `allowedVersions` rule for its line, for example
-  `{ "matchPackageNames": ["node"], "allowedVersions": "/^22\\./" }`.
+  `{ "matchPackageNames": ["node"], "allowedVersions": "/^26\\./" }`.
 - **`minimumReleaseAge`** keeps a just-published (or just-hijacked) release out
   for 3 days. A security fix can be merged sooner, by hand.
 

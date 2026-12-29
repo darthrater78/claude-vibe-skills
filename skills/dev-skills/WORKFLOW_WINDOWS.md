@@ -30,7 +30,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Docs-only changes skip the jobs below; a failed or unsure check runs them
@@ -62,12 +62,12 @@ jobs:
 
       # ADAPT: choose the right setup action for your framework
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '10.0.x'   # newest settled LTS line: endoflife.date/api/dotnet.json
+          dotnet-version: '10.0.x'   # newest settled LTS line: endoflife.date/dotnet
 
       - name: Restore dependencies
-        run: dotnet restore
+        run: dotnet restore   # ADAPT: commit packages.lock.json, then add --locked-mode
 
       - name: Build
         run: dotnet build --configuration Release --no-restore
@@ -195,9 +195,9 @@ jobs:
           # instead, point the sed at that file rather than *.csproj.
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '10.0.x'   # newest settled LTS line: endoflife.date/api/dotnet.json
+          dotnet-version: '10.0.x'   # newest settled LTS line: endoflife.date/dotnet
 
       - name: Build release
         run: dotnet publish --configuration Release --output ./publish
@@ -245,6 +245,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
           echo "Assets: $assets"
           if [ -z "$assets" ]; then

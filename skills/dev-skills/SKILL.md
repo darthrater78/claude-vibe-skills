@@ -1,6 +1,6 @@
 ---
 name: dev-skills
-version: 2026.12.19-2
+version: 2026.12.29
 description: >
   Development discipline: commit approval, versioned builds, security scanning,
   cost control, and a strict gate workflow that never advances silently. Trigger
@@ -15,7 +15,7 @@ description: >
 # Enforcement checks (ENFORCEMENT.md). Claude Code registers these when the
 # skill loads and runs them until the session ends. They only read and answer
 # allow / deny / ask. If Python 3 or the checks file is missing, git, gh, glab,
-# tea and docker commands are blocked rather than let through unchecked. On Windows they
+# tea, gt and docker commands are blocked rather than let through unchecked. On Windows they
 # run in Git Bash (Git for Windows), which Claude Code finds on its own.
 hooks:
   PreToolUse:
@@ -28,8 +28,8 @@ hooks:
             r="${CLAUDE_PLUGIN_ROOT:-}"; f="$r/checks/enforce.py"; [ -f "$f" ] || f="$r/skills/dev-skills/checks/enforce.py";
             for py in python3 python "py -3"; do [ -f "$f" ] && $py -c 'import sys; sys.exit(sys.version_info[0] != 3)' 2>/dev/null && exec $py "$f" pre-tool; done;
             in=$(cat);
-            printf '%s' "$in" | grep -qiE '"tool_name": *"mcp__[^"]*(github|gitlab|gitea|forgejo)' || { printf '%s' "$in" | grep -qE '"tool_name": *"(Bash|PowerShell)"' && printf '%s' "$in" | grep -qE '(^|[^A-Za-z])(git|gh|glab|tea|docker)[[:space:]]'; } || exit 0;
-            echo "dev-skills enforcement cannot run (checks file or Python 3 missing), so git, gh, glab, tea and docker are blocked. Reinstall the skill (ENFORCEMENT.md)." >&2; exit 2
+            printf '%s' "$in" | grep -qiE '"tool_name": *"mcp__[^"]*(github|gitlab|gitea|forgejo)' || { printf '%s' "$in" | grep -qE '"tool_name": *"(Bash|PowerShell)"' && printf '%s' "$in" | grep -qE '(^|[^A-Za-z])(git|gh|glab|tea|gt|docker)[[:space:]]'; } || exit 0;
+            echo "dev-skills enforcement cannot run (checks file or Python 3 missing), so git, gh, glab, tea, gt and docker are blocked. Reinstall the skill (ENFORCEMENT.md)." >&2; exit 2
   PostToolUse:
     - matcher: "AskUserQuestion"
       hooks:
@@ -210,7 +210,7 @@ nothing tracked have no gates. That is the entire exemption.
 
 **MANDATORY PRE-FLIGHT.** Before any git write operation — `git commit`,
 `git push`, `git tag`, `gh pr create`, `gh pr merge`, `gh release create`, or
-their GitHub, forge CLI (`glab`, `tea`), API or MCP equivalents — **whether you execute it or present it for the
+their GitHub, forge CLI (`glab`, `tea`, `gt`), API or MCP equivalents — **whether you execute it or present it for the
 user to run** (Section 1), STOP and do all four:
 
 1. **Read the gate state file** (`.dev-skills-gates.md`). If it is missing
@@ -419,42 +419,31 @@ Prefer:
 transitive.** This is a requirement, not a preference: Gate 3 hard-stops on a
 Critical or High advisory in any dependency (`SECURITY_GATE.md`).
 
-Dependencies are audited at two moments, and both are required. Auditing only
-at the first one is how a project ends up with a Dependabot PR queue: the
-version stands still while the CVEs accumulate against it.
-
 **When adding a package:**
 
-1. **Current version** — pin the latest stable release. **A package with LTS
-   lines stays on LTS: the newest patch of the newest settled LTS line**, and
-   never LTS → non-LTS without the user's yes (`SECURITY_REFERENCE.md`, "LTS
-   lines"). **Never write a version number from memory.** A model pins what it
-   saw in training, so a brand-new project is born outdated. Look it up: `npm view <pkg> version`,
-   `pip index versions <pkg>`, `cargo search <pkg>`, `go list -m -versions <mod>`.
-2. **Known CVEs** — check before adopting, not after: `npm audit`, `pip-audit`,
-   `cargo audit`, `osv-scanner`, `dotnet list package --vulnerable`. A package
-   whose *current* release still carries an unfixed Critical or High advisory is
-   not a candidate; find another.
-3. **Maintenance health** — actively maintained, issues addressed, recent
-   commits. An abandoned package will never ship the fix for its next CVE.
-4. **Popularity signal** — high downloads and dependents = real-world scrutiny.
-5. **Scope creep** — does it request more access than the task needs?
-6. **Name integrity** — verify against typosquatting (`lodahs` vs `lodash`,
-   `reqeusts` vs `requests`).
-7. **Transitive risk** — safe direct code with dangerous transitive deps is
-   still dangerous. Audit tools report the whole tree; read the whole report.
+1. **Exact current version.** **Never write a version number from memory**: a
+   model pins what it saw in training, so the project is born outdated. Look
+   it up (`npm view <pkg> version`, `pip index versions <pkg>`). **A package
+   with LTS lines stays on LTS**: the newest patch of the newest settled line,
+   and never LTS → non-LTS without the user's yes.
+2. **Every install names that version, wherever it runs**: a manifest, `npx`,
+   `pip install`, a workflow, a base image. Never `latest`, a range, or
+   `curl … | sh`. The pinned form for each tool is in `SECURITY_REFERENCE.md`,
+   "Pin every install".
+3. **No unfixed Critical or High CVE** in it or its transitive dependencies
+   (`npm audit`, `pip-audit`, `osv-scanner`). One that has any isn't a
+   candidate: find another.
+4. **The right package**: it exists, the name isn't a lookalike (`reqeusts`),
+   it's maintained and widely used, and it asks for no more access than the
+   task needs.
 
 **For the life of the project**, the lockfile is re-audited at every Gate 3,
 not only when it changes (`SECURITY_GATE.md`, Step 1). A dependency with no
-upstream fix is a finding to raise with its options, not to swallow. Upgrades
-are code changes: a security patch rides the current branch, and a major-version
-bump is its own change with its own gates. **Automate the watch, both halves**
-(off GitHub: `FORGE_REFERENCE.md`):
-`.github/dependabot.yml` covering every ecosystem, *and* Dependabot alerts enabled
-in the repository settings. A `403 "…disabled…"` from
-`GET /repos/{owner}/{repo}/dependabot/alerts` is an open Gate 3 finding
-(`SECURITY_GATE.md`, "Enabling Dependabot alerts"). A queue of "Bump X" PRs is
-not security maintenance if nothing is ever reported.
+upstream fix is a finding to raise with its options. A security patch rides
+the current branch; a major-version bump is its own change with its own gates.
+**Automate the watch, both halves** (off GitHub: `FORGE_REFERENCE.md`):
+`.github/dependabot.yml` covering every ecosystem, *and* Dependabot alerts
+enabled in the repository settings.
 
 **Prefer built-ins** when functionality is achievable without a third-party
 package. The most current, CVE-free dependency is the one that isn't there.
@@ -582,6 +571,11 @@ out the context and brings compaction closer.
 - **Reference files load once per session.** A file already read this session
   is in context: use it, don't read it again (Section 2, "Running a gate"). The
   exception is a compaction, which drops it.
+- **Build and test once per change, in CI and locally**, without being asked.
+  Before the first build, open the scripts it calls and run only the outermost
+  command. While editing, run the tests for what changed; run the full suite
+  once, at Gate 2. A pass stands until a file it reads changes. A workflow
+  you write, edit or find slow follows `WORKFLOW_REFERENCE.md`, "Efficiency".
 - **Minimize agent spawns**, since each starts cold, and prefer page text to
   screenshots.
 - **Never trigger a full CI run for a docs-only change** (README, CHANGELOG,
@@ -696,7 +690,7 @@ GitHub MCP tool. Re-pushing a tag is a delete plus a create, so both halves go
 to the user. Claude's credentials are routinely denied (`403`) on exactly these
 while branch pushes succeed, and no mode can lift a denial that comes from the
 remote. On a `403`, do not retry, re-route, or act on a different ref.
-**Except on a self-hosted forge** (`Forge:` row): Claude runs them, and the
+**Except on a self-hosted forge**: Claude runs them, and the
 checks ask the user each time (`FORGE_REFERENCE.md`).
 🚀 SHIP stays ⏳ until Claude has confirmed on the remote that the tag exists
 **and** points at the merged commit (`SHIP_REFERENCE.md`, step 3).
@@ -743,7 +737,7 @@ reconstruct the tracker from memory.
 any sign the work is done. **Read `SESSION_END.md`, "Session-end checkpoint",
 and run it before wrapping up**: one evidence read, then unfinished gates,
 unmerged branches, untagged versions, orphaned test containers, the token
-estimate (§5.7) and lessons for the skill. Skip it all when no source file
+estimate (§5.7) and lessons for the skill. Skip it all when no tracked file
 changed this session.
 
 **Never silently wind down** with uncommitted changes, untagged versions, or
@@ -758,6 +752,9 @@ uncommitted work is destroyed, not pending: escalate before anything else.
 - **Audit** ("audit my project", "scan this codebase", "security review",
   "check my code"): read `SECURITY_REFERENCE.md` and follow its "Audit mode"
   procedure.
+- **Dependency audit** ("audit my dependencies", "is this still the real
+  code", news of a compromised package): read `DEPENDENCY_AUDIT.md` and follow
+  it. It checks that installed code is what its publisher released.
 - **Workflow audit** ("audit my workflows", "review my CI", "check my GitHub
   Actions", or a full audit that finds `.github/workflows/`) and **workflow
   creation** ("create a workflow", "set up CI", "add a release workflow", …):
