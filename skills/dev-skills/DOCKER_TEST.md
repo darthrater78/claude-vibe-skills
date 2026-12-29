@@ -27,11 +27,15 @@ TEST_USER=tester; TEST_PASS="$(cat "$P")"
 HOST_IP="$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 case "$HOST_IP" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;; *) echo "not a private LAN IP: $HOST_IP" >&2; false ;; esac \
   && ! ip -4 -o addr show | grep -E 'docker0|br-|veth' | grep -qwF "$HOST_IP" \
-  && docker run -d --rm --name <app>-test --label dev-skills.test="$CLAUDE_CODE_SESSION_ID" -p "$HOST_IP:8080:8080" \
+  && docker run -d --rm --pull=never --name <app>-test --label dev-skills.test="$CLAUDE_CODE_SESSION_ID" -p "$HOST_IP:8080:8080" \
   -e <APP_USER_VAR>="$TEST_USER" -e <APP_PASS_VAR>="$TEST_PASS" <image> \
   && sleep 3 && docker port <app>-test \
   && curl -fsS -o /dev/null "http://$HOST_IP:8080/" && echo "LOGIN http://$HOST_IP:8080 · $TEST_USER · $TEST_PASS"
 ```
+
+`--pull=never` is for the image just built here: Docker can't swap in a registry
+image of the same name, and A13 needs no version tag. Drop it for a published
+image, and name that one's version.
 
 **Windows host (Docker Desktop).** There is no `ip` command, so read the LAN
 IP with `Find-NetRoute`. From Git Bash (Claude's Bash tool on Windows):
@@ -42,7 +46,7 @@ P="<scratchpad>/test-pass"; [ -s "$P" ] || (umask 077; LC_ALL=C tr -dc 'A-HJ-NP-
 TEST_USER=tester; TEST_PASS="$(cat "$P")"
 HOST_IP=$(powershell.exe -NoProfile -Command "(Find-NetRoute -RemoteIPAddress 1.1.1.1)[0].IPAddress" | tr -d '\r')
 case "$HOST_IP" in 10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;; *) echo "not a private LAN IP: $HOST_IP" >&2; false ;; esac \
-  && docker run -d --rm --name <app>-test --label dev-skills.test="$CLAUDE_CODE_SESSION_ID" -p "$HOST_IP:8080:8080" \
+  && docker run -d --rm --pull=never --name <app>-test --label dev-skills.test="$CLAUDE_CODE_SESSION_ID" -p "$HOST_IP:8080:8080" \
   -e <APP_USER_VAR>="$TEST_USER" -e <APP_PASS_VAR>="$TEST_PASS" <image> \
   && sleep 3 && docker port <app>-test \
   && curl -fsS -o /dev/null "http://$HOST_IP:8080/" && echo "LOGIN http://$HOST_IP:8080 · $TEST_USER · $TEST_PASS"
@@ -56,7 +60,7 @@ $HOST_IP = (Find-NetRoute -RemoteIPAddress 1.1.1.1)[0].IPAddress
 $P = "<scratchpad>\test-pass"
 if (-not (Test-Path $P)) { -join ((50..57) + (65..72) + (74..78) + (80..90) + (97..107) + (109..122) | Get-Random -Count 12 | ForEach-Object { [char]$_ }) | Set-Content -NoNewline $P }
 $TEST_USER = "tester"; $TEST_PASS = Get-Content -Raw $P
-docker run -d --rm --name <app>-test --label dev-skills.test="$env:CLAUDE_CODE_SESSION_ID" -p "$($HOST_IP):8080:8080" `
+docker run -d --rm --pull=never --name <app>-test --label dev-skills.test="$env:CLAUDE_CODE_SESSION_ID" -p "$($HOST_IP):8080:8080" `
   -e <APP_USER_VAR>="$TEST_USER" -e <APP_PASS_VAR>="$TEST_PASS" <image>
 if ($?) { Start-Sleep 3; docker port <app>-test; curl.exe -fsS -o NUL "http://$($HOST_IP):8080/" }
 if ($?) { "LOGIN http://$($HOST_IP):8080 · $TEST_USER · $TEST_PASS" } else { "❌ STOPPED" }

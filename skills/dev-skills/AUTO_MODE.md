@@ -124,9 +124,14 @@ hand over the block:
 > **PR:** #48 "…" — opened, 2 review comments addressed, merged as `c3a49f7`
 > **CI:** `validate` ✅ on 257b224 · ✅ on 9ab0e12 · ✅ on merge commit c3a49f7
 >   (one earlier ❌ on 4c1a88e — shellcheck SC2086, fixed in 9ab0e12)
-> **Gates:** 🔢 ✅ all refs 2026.10.23, v2026.10.19 tagged on remote · 🔨 ✅ validate.sh
->   green, bundle rebuilt · 🔒 ✅ 0 Critical / 0 High, docs-only diff ·
->   📄 ✅ CHANGELOG + README · 📦 ✅ PR #48 merged
+>
+> 🔢 VERSION   ✅ all refs 2026.10.23, v2026.10.19 tagged on remote
+> 🔨 BUILD     ✅ validate.sh green, bundle rebuilt
+> 🔒 SECURITY  ✅ 0 open — 0 Critical, 0 High
+> 📄 DOCS      ✅ CHANGELOG + README
+> 📦 RELEASE   ✅ PR #48 merged
+> 🚀 SHIP      ⏳ waiting for your tag push
+>
 > **Version guard:** `VERSION` in merged commit c3a49f7 reads `2026.10.23`, matches
 >   the tag about to be created ✅
 > **Deviations from what you approved:** the CI failure above added one commit
@@ -146,14 +151,14 @@ hand over the block:
 >   && gh pr checks "$n" \
 >   && gh run watch "$(gh run list --commit "$sha" --workflow validate.yml --json databaseId -q '.[0].databaseId')" --exit-status \
 >   && git tag v2026.10.23 "$sha" && git push origin v2026.10.23 \
+>   && git push origin --delete feature/x \
 >   && echo "✅ DONE: v2026.10.23 tagged" || echo "❌ STOPPED: scroll up for the error"
 > # ════════ ⏹️ END ════════
 > ```
 > ### ⏹️ END — nothing else to run
 > No need to reply. Your next message starts with me checking the tag, then I
 > watch the release run, add the notes, verify, and record SHIP ✅ (it ships in
-> the next release's PR). The branch deletion is yours too; I'll give you that
-> block at the end.
+> the next release's PR).
 
 **The block repeats the CI status in the user's own terminal when the project
 has CI and the user's shell can run it**, as manual mode's merge-to-tag block
@@ -169,20 +174,13 @@ Both blocks tag the merge commit by the SHA Claude confirmed, after checking
 the version in it (`git show <sha>:VERSION`, in the report), so neither needs
 a checkout, a pull or a clean working tree (`SHIP_REFERENCE.md`, step 3).
 
-**Use the plain block instead** (fetch, tag by SHA, push: three plain `git`
-lines that run in any shell) when any of these holds, because the CI lines
+**Use the plain tag block instead** (`SHIP_REFERENCE.md`, step 3) when any of these holds, because the CI lines
 are bash and need `gh` on the user's machine:
 - the project has no CI workflow that runs on the default branch (`gh run
   watch` on an empty run list fails the chain and would block the tag);
 - the user's shell is Windows PowerShell, or unknown (a remote container never
   asks it, `REMOTE_SESSION.md` item 4);
 - the user has said they don't have `gh` where they tag.
-
-```
-git fetch origin
-git tag v2026.10.23 c3a49f7e2b…full-sha
-git push origin v2026.10.23
-```
 
 With the plain block, put the CI result in the report (it is there anyway) and
 keep the labels and "No need to reply" around it.

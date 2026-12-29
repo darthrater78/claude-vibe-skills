@@ -19,7 +19,7 @@ patterns — cross-platform and language-general patterns are in
   (compose, `docker run`, Dockerfile docs, CI) without the user's own "yes" for
   that container, in both modes. It removes network isolation, and it publishes
   every port the app opens on every host interface, bypassing both the LAN-IP
-  binding (`GATE_REFERENCE.md`, Gate 2) and host firewalls. Offer the published
+  binding (`DOCKER_TEST.md`) and host firewalls. Offer the published
   port (`-p <LAN IP>:<port>:<port>`) first, and say why host mode is needed if
   it really is (mDNS/SSDP discovery, DHCP). Record the approval and its reason
   on the tracker. An unapproved host-network line found in existing code is a
@@ -56,7 +56,7 @@ FROM python:latest
 # runs as root by default, unpinned tag
 
 # good
-FROM python:3.12-slim@sha256:abcd1234...
+FROM python:3.14.11-slim@sha256:abcd1234...
 RUN useradd -r -s /bin/false appuser
 USER appuser
 COPY --chown=appuser:appuser . /app

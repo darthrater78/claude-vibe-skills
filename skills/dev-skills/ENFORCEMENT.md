@@ -47,7 +47,7 @@ guardrails".
   that never loads the skill has no checks, and no gates either.
 - **They need Python 3** on the machine, found as `python3`, `python` or,
   on Windows, the `py -3` launcher. If Python 3 or the checks file is
-  missing, `git`, `gh` and `docker` shell commands and GitHub tools are **blocked**, not let through
+  missing, `git`, `gh`, `glab`, `tea`, `gt` and `docker` shell commands and the forge MCP tools are **blocked**, not let through
   unchecked, and the banner says `⚠️ Hook enforcement: not active — instructions still apply`.
 - **On Windows they run in Git Bash**, which Git for Windows installs and
   Claude Code finds by itself (or through `CLAUDE_CODE_GIT_BASH_PATH`). The
@@ -76,9 +76,10 @@ first message that asks anything:
 > files I edit, my replies and the gate file, and it only allows, denies or
 > asks you. It never runs anything. It blocks git writes whose gates haven't
 > passed, test containers not on your LAN IP, host networking you haven't
-> approved, unlabeled or ungated command blocks, loopback test URLs, and
-> workflow edits that add an unpinned action or a `${{ }}` in a script, and
-> it flags questions you didn't answer. Full list: `ENFORCEMENT.md`.
+> approved, unpinned installs, unlabeled or ungated command blocks, loopback
+> test URLs, and workflow edits that add an unpinned action or a `${{ }}` in a
+> script. It asks you before a force-push or a system package install, and it
+> flags questions you didn't answer. Full list: `ENFORCEMENT.md`.
 
 Then ask, in the same `AskUserQuestion` call as the mode question: **"Keep the
 enforcement checks on for this session?"** with the options `Keep them on`
@@ -100,10 +101,6 @@ only.
 
 ## The checks
 
-Deny, ask and fix-the-reply are described above. Each rule below has test
-cases in `scripts/test-checks.py`, run by `scripts/validate.sh` and CI, so a
-check can't get weaker without the build failing.
-
 ### A. Commands Claude runs
 
 **A1. Test containers publish on the LAN IP only.**
@@ -113,7 +110,7 @@ port is on `127.0.0.1`, `localhost`, `0.0.0.0`, `::1` or no IP at all (a bare
 (the source address of its default route), including a Docker bridge such as
 `172.17.0.1` and any public IP. A port using `$HOST_IP` passes only when the
 same command sets `HOST_IP` with the documented recipe (`ip -4 route get
-1.1.1.1` on Linux, `Find-NetRoute -RemoteIPAddress 1.1.1.1` on Windows, from
+1.1.1.1` on Linux, `ipconfig getifaddr en0` on macOS, `Find-NetRoute -RemoteIPAddress 1.1.1.1` on Windows, from
 PowerShell or through `powershell.exe` in Git Bash). Compose files are read for `ports:` (short and
 long syntax). No published ports passes.
 
@@ -160,7 +157,7 @@ except `--ff-only`, `--no-commit`, `--squash` and `--abort`; a `git pull` of a
 branch other than the one checked out, except `--ff-only` and `--rebase`),
 `git push`, `gh pr create|merge|update-branch`, `gh release create|edit|upload`,
 `gh repo sync <repo>`, `glab mr create|merge|rebase`, `glab release create|upload`,
-`tea pr|pulls create|merge`, `tea releases create|edit`,
+`tea pr|pulls create|merge`, `tea releases create|edit`, the same `gh` forms through Gitea's `gt`,
 or a merge, release, pull or merge request, branch update or contents write
 through `gh api`, `glab api`, or `curl`/`wget` to a forge API (`api.github.com`,
 or `/api/v1/repos/` or `/api/v4/projects/` anywhere in the URL), even behind `env`, `sudo`, `VAR=…`, `bash -c`, `eval`, `$( )`, `cd … &&`
@@ -175,11 +172,12 @@ not read, and an unquoted one is read only for `$( )`. The gates it needs:
 - commit, a PR branch update, or a push to a non-default branch: **SECURITY**,
   which also passes as `⏳ open — 0 Critical, 0 High, …` (Medium and Low don't
   stop a work commit; the `0 Critical, 0 High` is read from the row's first line)
-- opening a PR: **VERSION, BUILD, SECURITY, DOCS**
+- opening a PR: **VERSION, BUILD, SECURITY, DOCS**, and the SECURITY row must
+  say `0 open`
 - a merge, **turning on auto-merge** (a merge that later runs unchecked), a
   release or an edit to one, or **any write that lands on the default branch**
   (`master`, `HEAD:master`, `feat:master`, a bare `git push` while on it, a
-  `gh api` contents write with no `branch`):
+  `gh api` or MCP contents write to it or with no `branch`):
   those plus **RELEASE**, and the SECURITY row must say `0 open`
 
 **No dev version reaches the default branch.** Any write that lands on it (a
@@ -204,8 +202,8 @@ image, `.exe` or `.apk`, a ✅ BUILD needs a `handoff` note, and a merge needs
 `test artifact:` (plus `test creds` for Docker) on the BUILD row. A
 work-commit merge can carry `test artifact: n/a — no app code changed`
 instead; the release track can't. In a fork,
-every `gh` write must name the fork with `--repo` and every push must go to
-`origin`. GitHub MCP tools are checked the same way, whatever the server is
+every `gh` write must name the fork with `--repo` and every push must name
+`origin`, tags included. GitHub MCP tools are checked the same way, whatever the server is
 named: `create_pull_request`, `merge_pull_request`, `enable_pr_auto_merge`,
 `create_release`, `push_files`, `create_or_update_file`, `delete_file` and
 `update_pull_request_branch`. Gitea, Forgejo and GitLab MCP servers are checked
@@ -229,16 +227,40 @@ tag, `--tags`, `--delete`, `:ref`, `gh pr merge --delete-branch`,
 `gh release delete` (a draft this session created included), and `gh api` ref
 creation or deletion are denied in both modes. So are `glab mr merge
 --remove-source-branch`, `glab mr create --remove-source-branch`, `glab
-release delete`, `tea pulls clean`, `tea releases delete`, a forge API call
+release delete`, `tea pulls clean`, `tea branches delete`, `tea releases delete`, a forge API call
 that creates a tag, deletes a branch, deletes a release or merges with
 `delete_branch_after_merge` / `should_remove_source_branch` set, and the MCP
 tools `create_tag`, `delete_tag`, `delete_branch`, `delete_ref` and
 `delete_release`. Listing tags and deleting a local tag pass.
 
-**On a self-hosted forge they ask instead.** While the gate file has
-`Forge: gitea|forgejo|gitlab …` (`FORGE_REFERENCE.md`), Claude may run them,
+**On a self-hosted forge they ask instead.** When git's config puts `origin`
+on a host that isn't a public service (GitHub, GitLab.com, Bitbucket,
+Codeberg, …), or the gate file has `Forge: gitea|forgejo|gitlab …`
+(`FORGE_REFERENCE.md`), Claude may run them,
 and each one asks the user in Claude Code's prompt. A tag still needs every
 gate through RELEASE, and is still denied on the work-commit track.
+
+**A13. Installs are pinned.** The pinned form for each tool is in
+`SECURITY_REFERENCE.md`, "Pin every install".
+- **Denied:** a command that names an unpinned package (npm, pnpm, Yarn, Bun,
+  npx and `dlx`, `npm create`, pip, uv, uvx, pipx, Poetry, conda, Cargo, Go,
+  gem, Composer, dotnet, winget, choco, scoop, PowerShell modules, `helm`
+  remote charts, `gh` and VS Code extensions, `claude mcp add … -- npx`), one
+  that runs a download unchecked (`curl … | sh`, `bash <(curl …)`,
+  `irm … | iex`), and a `docker run|create|pull` of an image with no version
+  in its tag and no digest. Installs inside `docker run` and `docker exec`
+  count too.
+- **Asks:** installing from a file already on disk that has unpinned entries (a
+  requirements file, a Dockerfile, a compose file), and a system package
+  manager (apt, dnf, brew, apk, pacman, …) changing this machine.
+- **Passes:** locked installs (`npm ci`, a bare `npm install`, `uv sync`), local
+  paths, a version held in a variable, `npx` of a binary the project installed
+  or locked, `--pull=never`, and an image tagged by a `docker build` in the
+  same command.
+
+**A14. A force-push asks.** `--force`, `-f`, `--force-with-lease` and a
+`+refspec` to a branch ask the user each time, after the push has passed its
+gates (A4). A forced tag push is A6's.
 
 ### B. Files Claude edits
 
@@ -258,8 +280,7 @@ user, showing the lines:
   `(…; waived M1)` both count. The clause is compared, not the whole line:
   editing other evidence on a line that already carries an approved waiver
   passes, while widening it (`waived M1` → `waived M1 M2`) or adding another
-  asks. 2.44.1 and earlier compared whole lines, so every update to a
-  SECURITY or Standards row that mentioned a waiver asked again.
+  asks.
 
 **Gate rows and the `Mode:` line pass without asking, in both modes.** The
 mode is the user's answer to the session-start question, and a gate passing
@@ -268,8 +289,7 @@ semi-autonomous mode, the pre-tag report). A prompt for each would ask the
 user to approve bookkeeping they already approved. A gate row that adds a
 waiver still asks, because of the waiver. For an Edit or Write to the
 session's own gate file (the root of the repo it runs in or opened in) the
-check answers `allow`, so Claude Code's own edit prompt doesn't fire either;
-through 2.50.0 it stayed silent and that prompt asked on every row update. A
+check answers `allow`, so Claude Code's own edit prompt doesn't fire either. A
 gate file that is a symlink, or another repo's, is left to Claude Code.
 
 Other gate-file edits (⏳, evidence, a new session's ⬜ rows) pass. Any edit to
@@ -283,7 +303,8 @@ like it writes a settings file or the checks asks, including PowerShell's
 it deletes or empties the file (`rm`, `git rm` without `--cached`,
 `Remove-Item`, `find -delete`, `: >`, `truncate`), writes it with one of the
 lines above in the command (a waiver clause, `Hook enforcement: declined`,
-`Host network: … approved`, `test artifact: n/a`, `banner ➖`), or writes it from text the
+`Host network: … approved`, `test artifact: n/a`, `banner ➖`, `Forge:`,
+`Retro tag:`), or writes it from text the
 command doesn't show (`cp`/`mv` onto it, `git checkout`/`restore` of it, a
 redirect from `cat <file>`, `base64 -d`, `git show` or escape codes), since
 those can't be checked for waivers. Any other shell write to it (a redirect,
@@ -291,7 +312,7 @@ those can't be checked for waivers. Any other shell write to it (a redirect,
 equivalents) is denied with a pointer to Edit/Write: it would pass here and
 then stop at Claude Code's own Bash prompt, while an Edit goes through
 unasked. Reads, copies of it elsewhere, and commands that only name the file
-(the session-start probe, `git add`, an ignore entry, `git rm --cached`,
+(the session-start probe, an ignore entry, `git rm --cached`,
 `git stash`) pass.
 
 **B6. The gate file stays out of local commits.** A `git add` that names
@@ -311,20 +332,28 @@ does both freely, because its copy dies with the container.
 
 **B8. Workflow edits meet the workflow checklist's mechanical rules.** A
 Write or Edit to `.github/workflows/*.yml` (or `.yaml`, or the same under
-`.gitea/` or `.forgejo/`) is **denied** when it
+`.gitea/` or `.forgejo/`, or a composite action's `action.yml` under their
+`actions/`) is **denied** when it
 adds one of these (deny and ask are what B8 does with an edit; each finding's
 severity is `WORKFLOW_REFERENCE.md`'s scale, which the weekly audit reports):
 - a `uses:` not pinned to a 40-character commit SHA (a version tag or a
-  branch like `@main`). Local actions (`./…`) and `docker://` refs pass, and
-  so does `hacs/action`, the one documented exception (Template best
+  branch like `@main`), or a `docker://` one without an `@sha256:` digest. Local
+  actions (`./…`) pass, and so does `hacs/action`, the one documented exception (Template best
   practices, Security);
 - `${{ }}` inside a `run:` script, one-line or block, comment lines included,
   since Actions substitutes it before the shell reads the line. Pass the
   value through `env:`. A `${{ }}` in a YAML comment outside the script
   passes;
+- an unpinned install in a `run:` script (A13's denied list; the runner's own
+  apt or brew passes), or a `container:`/`services:` image with no version;
 - an `actions/checkout` step without `persist-credentials:`. An explicit
   `persist-credentials: true` passes, because a job that pushes needs it and
-  said so.
+  said so;
+- repeated work (`WORKFLOW_REFERENCE.md`, "Efficiency"): `push` on every
+  branch plus `pull_request`, the same install, build or test command twice in
+  one job, or a PR workflow that installs npm or pip dependencies with no
+  cache. Conditional steps, and jobs that change directory, aren't compared.
+  A repeat inside a script a step calls is the audit's to find.
 
 It **asks** when an edit adds: no
 `permissions:` block anywhere in the file, a job without `timeout-minutes`
@@ -344,6 +373,15 @@ to a file in the repo outside those folders **asks** the user. That includes
 a sibling with the same prefix (`billing-old/` when `billing/` is owned), and
 root files like `.gitignore`. The gate file and the handoff pass. So do files
 outside the repo, such as the scratchpad.
+
+**B10. An edit doesn't add unpinned software.** A Write or Edit is denied when
+it adds, to a `Dockerfile`, a `FROM` with no version or a `RUN` that A13 would
+deny; to a compose file, an `image:` with no version (a service with `build:`
+passes); to a `requirements*.txt`, a line without `==`; to a `package.json`, a
+dist-tag, `*` or a git source without a commit SHA; to a
+`.pre-commit-config.yaml`, a `rev:` that isn't a full commit SHA (`pre-commit
+autoupdate --freeze` writes them). Only what the edit adds
+counts, as in B8.
 
 ### C. Claude's replies
 
@@ -426,7 +464,7 @@ have already arrived.
 - **Most of the workflow checklist.** B8 reads workflow YAML line by line
   and covers only the rules a line can prove. Release gates, a secret written
   to disk before a dependency install, whether a pin resolves to its tag,
-  and anything in a composite action are the workflow audit's job, and a
+  are the workflow audit's job, and a
   workflow written from the shell isn't seen at all.
 - **A merge of a PR that isn't checked out.** The dev-version check (A4)
   reads the working tree, so `gh pr merge 12` from a different branch checks
@@ -435,10 +473,21 @@ have already arrived.
 - **Shell writes outside an owned folder** (B9 reads Edit and Write only),
   and a forge API write sent any other way than `gh`, `glab`, `curl` or `wget`
   (a script, `httpie`, a language's HTTP library).
+- **Every way to install something.** A13 knows the tools it lists. A script
+  file run by path, a `Makefile` target, a package's own install script, a
+  range in `package.json` or `pyproject.toml` with no lockfile, a variable that
+  holds `latest`, and a tag republished with other contents all pass. The
+  integrity audit (`DEPENDENCY_AUDIT.md`) covers what's already there.
 - **`.gitlab-ci.yml`.** B8 reads Actions syntax only; GitLab CI is audited by
   hand (`FORGE_GITLAB.md`).
 - **Whether a gate row is honest.** Gate rows and the `Mode:` line pass
   without a prompt (B5), so the git-write checks trust what the file says.
+
+## When a check crashes
+
+A git, gh, glab, tea, gt, docker or forge call is denied. Anything else goes
+through, with a visible warning that it was **not checked**. Pass the warning
+to the user: every later command may be unchecked too.
 
 ## When a check blocks
 

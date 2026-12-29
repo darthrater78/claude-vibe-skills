@@ -30,7 +30,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Docs-only changes skip the jobs below; a failed or unsure check runs them
@@ -61,7 +61,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 'lts/*'
           cache: 'npm'
@@ -77,7 +77,7 @@ jobs:
 
       # ADAPT: add matrix testing for the Node LTS lines still in support
       # A matrix job skips by step instead (WORKFLOW_REFERENCE.md, Reliability)
-      # (look them up: curl -s https://endoflife.date/api/nodejs.json)
+      # (look them up: curl -s https://endoflife.date/api/v1/products/nodejs)
       # strategy:
       #   matrix:
       #     node-version: ['lts/-1', 'lts/*']
@@ -211,9 +211,10 @@ jobs:
           fi
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.22.1'
+          node-version: '26.15.1'  # ADAPT: newest patch of the Active LTS line
+          package-manager-cache: false   # a poisoned cache would ship
 
       - name: Install, build and pack
         run: |
@@ -244,9 +245,9 @@ jobs:
           path: pkg/
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.22.1'
+          node-version: '26.15.1'  # ADAPT: newest patch of the Active LTS line
           registry-url: 'https://registry.npmjs.org'
 
       # npm CLI auto-detects the OIDC environment (id-token: write, above)
@@ -301,7 +302,8 @@ jobs:
   `NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}` in its `env:` (trusted
   publishing is npmjs.com-specific)
 - For pnpm or yarn: replace `npm ci` with `pnpm install --frozen-lockfile`
-  (after `pnpm/action-setup`, before `setup-node`), `yarn install --immutable`
+  (after `pnpm/action-setup`, SHA-pinned, with the pnpm version in
+  `package.json`'s `packageManager`; before `setup-node`), `yarn install --immutable`
   (Yarn 2+) or `yarn install --frozen-lockfile` (Yarn 1), and set `cache:` to
   match. The `publish` job still uses `npm publish` on the packed tarball
 - **No trusted-publisher access, or a registry without OIDC support:** fall

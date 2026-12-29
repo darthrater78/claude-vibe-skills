@@ -34,7 +34,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Docs-only changes skip the jobs below; a failed or unsure check runs them
@@ -72,7 +72,7 @@ jobs:
       - name: Lint
         run: |
           set -euo pipefail
-          pip install ruff
+          pip install ruff==0.17.8  # ADAPT: current release (pip index versions ruff)
           ruff check .
 
   test:
@@ -93,6 +93,7 @@ jobs:
       - name: Install and test
         run: |
           set -euo pipefail
+          # ADAPT: with a lockfile, `uv sync --locked`, or `pip install --require-hashes -r <file>`
           pip install -e ".[test]"
           pytest
 
@@ -100,7 +101,7 @@ jobs:
       # A matrix job skips by step instead (WORKFLOW_REFERENCE.md, Reliability)
       # strategy:
       #   matrix:
-      #     python-version: ['3.11', '3.12', '3.13', '3.14']   # supported lines only: endoflife.date/api/python.json
+      #     python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']   # supported lines only: endoflife.date/python
 ```
 
 ### Release workflow — `.github/workflows/release.yml`
@@ -214,7 +215,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.x'
+          python-version: '3.15.3'  # ADAPT: the version the project builds with
 
       # ADAPT: if the project uses setuptools-scm (or any tool that
       # computes __version__ from the git tag itself), the version matches
@@ -238,7 +239,8 @@ jobs:
       - name: Build package
         run: |
           set -euo pipefail
-          pip install build
+          pip install build==1.6.1  # ADAPT: current release
+          # `build` installs [build-system].requires from PyPI: pin it exactly in pyproject.toml
           python -m build
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -34,7 +34,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # HACS reads the README, so validation runs on docs too. A test job you add
@@ -56,7 +56,7 @@ jobs:
       # - name: Hassfest validation
       #   # hassfest has no release tags; pinned to master's head. Refresh with
       #   # git ls-remote https://github.com/home-assistant/actions.git refs/heads/master
-      #   uses: home-assistant/actions/hassfest@58bff37c8947f690ace498be413a9b78d6f30f93 # master 2026-09-27
+      #   uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235 # master 2026-11-23
 
       - name: Check shell scripts
         run: |
@@ -200,6 +200,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md

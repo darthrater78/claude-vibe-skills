@@ -21,7 +21,7 @@ cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || true
 p() { k=$1; shift; if o=$("$@" 2>&1); then echo "$k=$(printf '%s' "$o" | tr '\n' ' ')"; else echo "$k=ERROR $(printf '%s' "$o" | tr '\n' ' ' | cut -c1-200)"; fi; }
 p skill_installed bash -o pipefail -c "grep -m1 '^version:' \"\$B/SKILL.md\" | sed 's/version:[[:space:]]*//'"
 p skill_latest bash -o pipefail -c "git ls-remote --tags https://github.com/darthrater78/claude-vibe-skills.git | sed 's#.*refs/tags/##' | { grep -v '\^{}' | grep -Ev -- '-(dev|alpha|beta|rc)' || true; } | sort -V | tail -1"
-p skill_missing bash -o pipefail -c "for f in GATE_REFERENCE RELEASE_GATES SECURITY_GATE SHIP_REFERENCE AUTO_MODE SECURITY_REFERENCE QUALITY_REFERENCE SHELL_REFERENCE WORKFLOW_REFERENCE SECURITY_WINDOWS SECURITY_MACOS SECURITY_LINUX SECURITY_ANDROID QUALITY_ANDROID UPDATE_REFERENCE REMOTE_SESSION STANDARDS_REFERENCE DESIGN_REFERENCE ENFORCEMENT DOCKER_TEST LESSONS_REFERENCE SESSION_END WORKFLOW_DOCKER WORKFLOW_WINDOWS WORKFLOW_MACOS WORKFLOW_LINUX WORKFLOW_HOMEASSISTANT WORKFLOW_SCRIPTS WORKFLOW_ANDROID WORKFLOW_HYBRID WORKFLOW_PYTHON WORKFLOW_NODEJS WORKFLOW_DEPENDABOT WORKFLOW_DEVRELEASE FORGE_REFERENCE FORGE_GITEA FORGE_GITLAB SCOPED_REPO WORKFLOW_RENOVATE; do [ -f \"\$B/\$f.md\" ] || printf '%s ' \$f.md; done"
+p skill_missing bash -o pipefail -c "for f in GATE_REFERENCE RELEASE_GATES SECURITY_GATE DEPENDENCY_AUDIT SHIP_REFERENCE AUTO_MODE SECURITY_REFERENCE QUALITY_REFERENCE SHELL_REFERENCE WORKFLOW_REFERENCE SECURITY_WINDOWS SECURITY_MACOS SECURITY_LINUX SECURITY_ANDROID QUALITY_ANDROID UPDATE_REFERENCE REMOTE_SESSION STANDARDS_REFERENCE DESIGN_REFERENCE ENFORCEMENT DOCKER_TEST LESSONS_REFERENCE SESSION_END WORKFLOW_DOCKER WORKFLOW_WINDOWS WORKFLOW_MACOS WORKFLOW_LINUX WORKFLOW_HOMEASSISTANT WORKFLOW_SCRIPTS WORKFLOW_LINT WORKFLOW_ANDROID WORKFLOW_HYBRID WORKFLOW_PYTHON WORKFLOW_NODEJS WORKFLOW_DEPENDABOT WORKFLOW_DEVRELEASE FORGE_REFERENCE FORGE_GITEA FORGE_GITLAB SCOPED_REPO WORKFLOW_RENOVATE; do [ -f \"\$B/\$f.md\" ] || printf '%s ' \$f.md; done"
 p env_termux bash -o pipefail -c 'case "${PREFIX:-}" in *com.termux*) echo yes;; *) echo no;; esac'
 p env_wsl bash -o pipefail -c 'grep -qi microsoft /proc/version 2>/dev/null && echo yes || echo no'
 p repo_root git rev-parse --show-toplevel
@@ -312,7 +312,7 @@ for it or it needs something the probe does not read.
 
 **Enforcement disclosure — every session, before the mode question.** Read
 only `ENFORCEMENT.md`'s "At session start" section (`sed -n '/^## At session
-start/,/^## The checks/p'`, about 2KB of a 19KB file; the rest loads when a
+start/,/^## The checks/p'`, about 2KB; the rest loads when a
 check blocks) and follow it: the short
 disclosure, then **"Keep the enforcement checks on for this session?"** in the
 same `AskUserQuestion` call as the mode question. It is all or nothing, never
@@ -329,20 +329,11 @@ defaulted, and asked again if skipped.
   more than four apply does the rest go in a second call. Nothing is edited
   until every question has an answer.
 - **Word it neutrally, with semi-autonomous first and no recommendation:**
-
-  > **Operating mode for this session?**
-  > 1. **Semi-autonomous:** I run git myself after your approval of each
-  >    commit. The tag push and any ref deletion are still yours to run.
-  >    *Cost:* every command I run is one more turn: the conversation is
-  >    resent at the cached rate, and the command's output lands in context.
-  >    I chain steps to keep that down.
-  > 2. **Manual:** I present git commands and you run them, one block per
-  >    decision. *Cost:* running the commands costs no tokens, since they run
-  >    outside me, and you never need to reply just to say "done".
+  "Operating mode for this session?"
 
   **The cost line is part of each option and is shown every time.** A picker
   that shows only what a mode does, without its cost, is the wrong question.
-  With `AskUserQuestion`, use these option descriptions word for word. Both
+  Use these option descriptions word for word, in `AskUserQuestion` or plain text. Both
   options carry a `Cost:` sentence, and neither is labeled "(Recommended)":
 
   | Option label | Description, local and Termux sessions | Description, remote container |
@@ -420,10 +411,9 @@ Updated: 2026-09-07
 ```
 
 **Row format: the status symbol and every word the checks read go on the row's
-first line.** The checks and re-derivation both read the ✅/➖/⏳/🚫/⬜ symbol and
-annotations like `handoff` or `0 open` line by line, so a check that wraps to
-line two reads as absent. Keep line one to the symbol plus a short label, and
-put the why and the evidence on indented lines below it.
+first line**: `0 open`, `0 Critical, 0 High`, `no publishing intent`. Four notes
+may sit on indented lines below it instead: `handoff`, `test artifact:`,
+`test creds:` and `banner`. The why and the evidence go below too.
 
 **Keep the file small.** It is read in full on every gate check and every git
 write. Long write-ups belong in the commit message or `CHANGELOG.md`.
@@ -431,7 +421,7 @@ write. Long write-ups belong in the commit message or `CHANGELOG.md`.
 Then show the gate tracker:
 
 ```
-Dev Skills v2026.12.19-2 active.
+Dev Skills v2026.12.29 active.
 
 Repo: <repo-name> | Branch: <current-branch> | Remote: <origin url or "NOT SET">
 Origin: <✅ fork of <parent> / ✅ not a fork / 🚫 points at upstream — fixing first>
@@ -466,7 +456,7 @@ All work on branches — merge to default branch via PR only.
 skill was not repackaged after a bump: tell the user.
 
 **Release notes for this version:**
-https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.12.19-2
+https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.12.29
 **Updates** (only when the version check above was skipped):
 https://github.com/darthrater78/claude-vibe-skills/releases
 

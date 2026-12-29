@@ -2,12 +2,12 @@ name: Lint workflows
 
 # Static checks on the workflow files themselves: YAML syntax, expression and
 # context typos, job wiring, and shellcheck over every run: block. Built from
-# the skill's own template (WORKFLOW_REFERENCE.md, "Workflow linting").
+# the skill's own template (WORKFLOW_LINT.md).
 # Also lints every template workflow in skills/dev-skills/WORKFLOW_*.md, so a
 # template can't ship something actionlint rejects.
 on:
   push:
-    branches: ['**']
+    branches: [master]
     paths:
       - '.github/workflows/**'
       - 'skills/dev-skills/WORKFLOW_*.md'

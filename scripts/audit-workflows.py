@@ -30,8 +30,6 @@ def targets() -> list[tuple[str, str]]:
     found = [(str(p.relative_to(ROOT)), p.read_text(encoding="utf-8"))
              for p in sorted((ROOT / ".github" / "workflows").glob("*.yml"))]
     for doc in sorted(SKILL.glob("WORKFLOW_*.md")):
-        if doc.name == "WORKFLOW_REFERENCE.md":
-            continue
         blocks = YAML_BLOCK.findall(doc.read_text(encoding="utf-8"))
         # Only complete workflows: fragments (a single step, a dependabot.yml)
         # have no jobs: and aren't workflows on their own.

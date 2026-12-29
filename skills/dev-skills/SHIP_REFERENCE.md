@@ -89,91 +89,58 @@ looks fine and is not:
    A workflow that builds unsigned artifacts because a secret is absent usually
    still goes green. Check the secrets, not just the run.
 
-2. **Merge the PR** (per Section 5.8 — Claude executes this in a remote
-   container, presents it locally):
+2. **Merge the PR.** Claude runs it, or presents it in manual mode:
    ```
-   gh pr merge <number> --merge --delete-branch
+   gh pr merge <number> --merge
    ```
-   No `git checkout` or `git pull` after it: the tag is made from the merge
-   commit's SHA (step 3), so the user's local branch, and anything
-   uncommitted in it, never has to move.
+   **Never add `--delete-branch`.** The branch deletion is its own line in the
+   user's tag block (step 3), confirmed afterwards by `git ls-remote --heads
+   origin <branch>` returning nothing. No `git checkout` or `git pull` either.
 
-   **When Claude is the one executing this — a remote container, or a
-   semi-autonomous session — drop `--delete-branch` and hand the branch
-   deletion to the user with the tag block.** Deleting a ref is its own
-   permission, denied (`403`) independently of the merge itself (Section 5.8),
-   so a merge that carries the flag can succeed at merging and still fail at
-   deleting, or fail as a whole. The flag is fine in a block the user runs.
-   A handed-over deletion is confirmed like a tag: `git ls-remote --heads
-   origin <branch>` returning nothing.
-
-   **Confirm the merge actually landed before doing anything else.** A
-   request to merge is not a merged commit — don't treat "I ran the command"
-   or "the user said it's done" as equivalent to verifying it:
+   **Then confirm two things. Both must hold before step 3:**
    ```
-   gh pr view <number> --json state -q '.state'    # must read "MERGED"
-   sha=$(gh pr view <number> --json mergeCommit -q '.mergeCommit.oid')
-   gh run list --commit "$sha" --json status,conclusion
+   gh pr view <number> --json state,mergeCommit -q '.state, .mergeCommit.oid'   # MERGED, and the full SHA
+   gh run list --commit <full merge SHA> --json name,status,conclusion          # every run: success
    ```
-   `--commit` matches only the full 40-character SHA (`git rev-parse
-   <short>`), and a run takes a few seconds to appear after a push, a PR or a
-   merge. An empty list, or `gh pr checks` saying "no checks reported", means
-   not started: retry until a run is listed, then watch it. **Only
-   `success` passes.** `queued`, `pending`, `waiting` and `in_progress` block
-   the merge like a failure. A run still queued after a few minutes means no
-   runner picked it up: check the runner (self-hosted, or `FORGE_REFERENCE.md`
-   item 5) before anything else.
-   The second check matters as much as the first. Being on the default
-   branch proves the commit was merged; it says nothing about whether CI
-   ran against *that* commit or passed. **Do not proceed to step 3 until
-   both hold.** This is not optional caution — a tag pushed before the merge
-   lands on the *previous* commit, which is already on the default branch
-   with CI already green from an earlier point in time. It passes both of
-   these exact checks and publishes the old code under the new tag. The
-   release workflow's own gate job (`WORKFLOW_REFERENCE.md`, "Verify tag is
-   on default branch" / "Require a passing CI run") re-checks this on the
-   tagged commit, but that job runs *after* the tag is already pushed — the
-   check here is what stops the wrong tag from being pushed in the first
-   place. **With code scanning on, re-read the default branch's open alerts
-   once that run finishes** (`SECURITY_GATE.md`, "Code scanning"): an alert
-   the branch was meant to fix can reappear there under a new number.
+   - `--commit` matches only the full 40-character SHA.
+   - An empty list means CI hasn't started yet: wait and read again. Only
+     `success` passes; `queued`, `pending`, `waiting` and `in_progress` don't.
+     Still queued after a few minutes means no runner picked it up
+     (`FORGE_REFERENCE.md` item 5).
+   - Being merged doesn't prove CI passed on that commit, and "I ran the
+     command" proves neither. A tag pushed before the merge lands on the
+     previous commit, whose CI is already green, and publishes old code under
+     the new version.
+   - With code scanning on, re-read the default branch's open alerts once that
+     run finishes (`SECURITY_GATE.md`, "Code scanning").
 
-3. **Tag and push — in manual mode the user runs this block, and not before
-   step 2 is confirmed.** Tag pushes are denied (`403`) to Claude's credentials far
-   more often than they succeed, and this is the push that starts the
-   release build (Section 5.8, "Tag pushes and ref deletions are the
-   exceptions").
+3. **Tag that commit. The user runs this block, in both modes** (Section 5.8).
 
-   **Semi-autonomous mode does not change who runs this step** — the `403` this
-   carve-out exists for comes from the remote, not from the skill. What it
-   changes is what goes above the block: the full pre-tag report of everything
-   Claude did since the commit approval (`AUTO_MODE.md`,
-   checkpoint 2), rather than a bare command block. Run step 2's merge
-   confirmation and the version guard first either way. The rest of this step —
-   the verification, the `src refspec` case, the UI fallback — is identical in
-   both modes. Present it, in one block, with the sync in front so the tag
-   lands on the merged commit, **and the version declared in that commit
-   checked before the tag is created** — chained with `&&` so a mismatch
-   stops the block before `git tag` runs.
+   **First, Claude checks the version:** `git show <full merge SHA>:<version-file>`
+   must read the version being tagged, from the same field the release
+   workflow reads. Say the result above the block. A version computed from the
+   tag (`setuptools-scm`, `git describe`) has nothing to read: say so. Until
+   step 2 and this check pass, describe the block in words and don't show it.
 
-   **Describe the step in words until both checks in step 2 have passed.**
-   Handing over runnable commands before the merge is confirmed is exactly
-   how a tag gets pushed against the wrong commit — say what will happen
-   ("once the merge and CI are confirmed, I'll give you the tag block"), not
-   the commands themselves.
+   **The tag block** is the same in every shell, needs no checkout and no
+   clean working tree, and can't tag the wrong commit:
 
-   **Manual mode: merge through tag can be one block, when the shell makes
-   step 2's checks.** Every stop in manual mode costs a model request
-   (`SKILL.md`, Operating modes), and step 2's checks are mechanical. So the
-   merge, both checks, the version guard and the tag can go in one `&&` chain
-   that fails closed. It **replaces** the stop only when every link below is
-   present: PR checks green before the merge, the merge commit read back from
-   GitHub, and a CI run *on that commit* watched to success. It never checks
-   out or pulls, so uncommitted or untracked files in the user's clone can't
-   stop it, and it tags the merge commit by SHA. A missing run makes
-   `gh run watch` fail, which stops the chain, so an empty run list cannot
-   read as a pass. Fill in the number, branch, workflow and version from this
-   project:
+   ```
+   git fetch origin
+   git tag v2026.10.19 <full merge SHA>
+   git push origin v2026.10.19
+   git push origin --delete <branch>   # leave out for a pre-release tag: its branch is still in use
+   ```
+
+   Semi-autonomous mode puts the pre-tag report above it and uses its own
+   form of the block, with a CI check in front, where the user has `gh` and
+   bash (`AUTO_MODE.md`, checkpoint 2). No local clone? **Releases → Draft a
+   new release → Choose a tag → create it on the default branch** does the same.
+
+   **Manual mode can put steps 2 and 3 in one block**, which saves a stop. Use
+   it only when the user has bash and `gh`, and CI runs on pushes to the
+   default branch. Every link must stay: each one stops the chain when its
+   check fails.
 
    ````
    ### ▶️ RUN THIS — merge PR #<n> → tag v2026.10.19 · in ~/<repo> · block 2 of 2
@@ -194,71 +161,18 @@ looks fine and is not:
    the release run.
    ````
 
-   Block 1 of 2 (commit → push → open PR) comes first, and the user looks at
-   the PR between the two. Only a user can run this block, since it holds a
-   tag push and a ref deletion (Section 5.8). The enforcement checks hold it
-   back until every gate through RELEASE is ✅ (`ENFORCEMENT.md`, C2). The two-step form above stays in place when CI
-   doesn't run on pushes to the default branch, or when the shell can't run
-   `gh`. After the block, verify the tag's target as below, in the chained read
-   that opens the user's next message.
+   Block 1 of 2 is commit → push → open PR, and the user looks at the PR
+   between the two.
 
-   **No `cd`, and no clone-path question.** Say "run this from your local clone
-   of the repo" in the prose above the block and leave the block copyable as
-   given — a `cd` the user has to edit is a broken first line, and someone
-   pushing a release tag knows where their checkout is
-   (`SHELL_REFERENCE.md`, "Tag and ref-deletion blocks carry no `cd`").
-
-   **The standard tag block: tag the merge commit by its SHA.** Three plain
-   `git` lines, which run the same in every shell, Windows PowerShell 5.1
-   included, and need no checkout, no pull and no clean working tree:
-
+   **Then confirm the tag. "Pushed" or "done" is not proof:**
    ```
-   git fetch origin
-   git tag v2026.10.19 <full merge-commit SHA from step 2>
-   git push origin v2026.10.19
+   git ls-remote --tags origin v2026.10.19   # the ^{} line, or the only line, must be the merge SHA
    ```
+   🚀 SHIP stays ⏳ until it matches.
 
-   - **Safe without chaining.** If the fetch fails, the commit isn't local,
-     so `git tag` fails, and then the push fails with `src refspec … does not
-     match any`. Nothing wrong can be published.
-   - **It can't land on the wrong commit.** The tag names the commit step 2
-     confirmed, however stale or dirty the user's local `main` is.
-   - **The version guard is Claude's, before the block goes out:**
-     `git show <sha>:<version-file>` must read the version being tagged,
-     from the same file and field the release workflow's own version check
-     reads (`WORKFLOW_REFERENCE.md`'s per-ecosystem extractors). Say the
-     result above the block. A tag-derived or computed version
-     (`setuptools-scm`, `git describe`) has nothing to read: say so.
-
-   > 📌 **Pushing that tag is what starts the release build.** Run the block
-   > above. No need to reply just to say it's done: I'll check the tag and the
-   > release run at the start of your next message.
-
-   No local clone (web or mobile session)? Offer the UI instead: **Releases →
-   Draft a new release → Choose a tag → create it on the default branch.** Same
-   ref, same trigger.
-
-   **Treat an unqualified "pushed" or "done" as unverified — confirm it
-   yourself before touching 🚀 SHIP.** Reading refs is not a write and is not
-   restricted. Existence alone is not enough: a tag can exist and still point
-   at the wrong commit if it was created before this session's merge, or by
-   a stale local branch. Check both the tag and what it points at, and
-   compare that SHA against the merge commit from step 2:
-   ```
-   git ls-remote --tags origin v2026.10.19   # the peeled ^{} line, or the tag line, is the commit
-   ```
-   🚀 SHIP stays ⏳ until the tag is confirmed on the remote *and* its target
-   commit matches the one confirmed merged in step 2 — not just that some
-   tag named `v2026.10.19` exists.
-
-   **If the push instead reports `error: src refspec v2026.10.19 does not match
-   any`, that is not a `403` and not a permissions problem.** It means `git tag
-   v2026.10.19` never actually ran — or ran in a different directory than the one
-   this block is pushing from — so there is no local tag for `push` to send.
-   Two sessions have misread this message as the credential denial above and
-   gone looking for a permissions fix; the fix here is simpler: from inside the
-   clone, re-run `git tag v2026.10.19 <full merge-commit SHA>`, then push again. This is the failure the
-   prose reminder above the block is there to prevent.
+   **`src refspec v2026.10.19 does not match any` is not a permissions
+   problem.** The tag was never created in that clone: run the `git tag` line
+   again there, then push.
 
 4. **Wait for CI to complete.** Monitor with:
    ```
@@ -274,17 +188,13 @@ looks fine and is not:
    ```
    Or if the user prefers, edit via the GitHub UI.
 
-6. **Post-ship verification (mandatory).** Same as manual path — all four
-   checks must pass:
+6. **Post-ship verification (mandatory): all four pass.**
    - **Tag on remote:** `git ls-remote --tags origin v2026.10.19`
    - **Release exists:** `gh release view v2026.10.19`
-   - **PR merged:** state is "merged"
-   - **Assets match:** CI-built artifact attached with the right name and a
-     plausible size, checked against the platform row above. **Linux:** the
-     release build, not a debug or unstripped one. **Windows:** signed with a
-     real certificate, not unsigned or self-signed. **macOS:** `spctl --assess` accepts it as
-     Notarized Developer ID. **Android:** the filename
-     contains the version and does NOT contain `debug`.
+   - **PR merged:** its state is `MERGED`, not just closed
+   - **Assets match:** each expected artifact is attached, with the version in
+     its name, a plausible size, and none of its platform's ship failures
+     (table above). macOS: `spctl --assess` accepts it as Notarized Developer ID.
 
    **A check that didn't run is not ✅.** If a tool is missing or printed
    help instead of a result (an older `gh` has no `attestation` subcommand),
@@ -304,32 +214,14 @@ looks fine and is not:
    > git push origin :refs/tags/v2026.10.19
    > # after the fix is merged to the default branch, tag the new merge commit:
    > git fetch origin
-   > git tag v2026.10.19 <new merge-commit SHA>
+   > git tag v2026.10.19 <new full merge SHA>
    > git push origin v2026.10.19
    > ```
 
-7. **The SHIP ✅ record does not get its own PR.** On a local session the
-   gate state file is untracked, so SHIP ✅ is written to it and nothing more.
-   On a remote container it rode in with the release PR (Gate 5) and is already on the default branch carrying
-   gates 1–5 ✅ and SHIP ⏳ with the plan. What is left after the tag is the
-   one line that could not have existed before it — and that line is folded
-   into **the next release's PR**, by the same close-as-you-go rule that
-   governs every other section of this file (Section 2: close a section as
-   part of the step that absorbs it). The next sequence's VERSION step is the
-   step that absorbs it.
-
-   **Never open a pull request whose only content is tracker bookkeeping.**
-
-   **Between the tag and the next release, the durable record is the tag, the
-   GitHub release and the `CHANGELOG.md` entry.** Those are on the default
-   branch, they are what the next session's re-derivation (`GATE_REFERENCE.md`) actually
-   reads, and they prove the ship far better than a tracker line does. A
-   tracker committed at ⏳ is not stale — it is accurate as of the commit it
-   is in, which is the last commit that existed before the tag.
-
-   Report the SHIP ✅ state to the user in the message, and hold it in the
-   working tree for the rest of the session. It reaches git when the next
-   release does.
+7. **The SHIP ✅ record does not get its own PR.** Locally, write it to the
+   untracked gate file. On a remote container the file shipped in the release
+   PR at ⏳, and the ✅ line folds into **the next release's PR** (Section 2).
+   Until then the tag, the release and the changelog entry are the record.
 
 > ✅ **SHIP GATE PASSED** — PR merged, tag pushed, CI release published
 > Verified: tag ✅ | release ✅ | PR merged ✅ | CI assets ✅
@@ -401,99 +293,21 @@ match, include in release. A release missing expected artifacts is a ship failur
 README download links (e.g. `../../releases/latest/download/file.ext`) that point
 to missing assets are also a ship failure.
 
-**Android APK requirement.** When the project is an Android app (`build.gradle`,
-`AndroidManifest.xml`, or Gradle with Android plugins):
-1. Build release APK: `./gradlew assembleRelease` — never a debug build
-2. **Verify APK signing — debug signature is a ship failure.** Run:
-   ```
-   apksigner verify --print-certs <apk-file>
-   ```
-   or if `apksigner` is unavailable:
-   ```
-   keytool -printcert -jarfile <apk-file>
-   ```
-   Check the output:
-   - 🚨 **Ship failure** if the signer CN contains `Android Debug`, `debug`, or
-     the SHA-256 matches the well-known debug keystore fingerprint
-   - 🚨 **Ship failure** if the APK is unsigned (no signature block at all)
-   - ✅ Pass only if signed with a release keystore whose CN matches the project's
-     expected identity (e.g. the organization or developer name)
+**Android:** build `./gradlew assembleRelease`, never a debug build, and name
+it `<app-name>-v<VERSION>.apk`. Check its signature (`SECURITY_ANDROID.md`,
+APK signing): a debug-signed or unsigned APK, or a release with no APK, is a
+ship failure.
 
-   The default debug keystore (`~/.android/debug.keystore`, password `android`,
-   alias `androiddebugkey`) is generated automatically by Android tooling. Any APK
-   signed with it can be re-signed by anyone — it provides zero authenticity.
-   **Never ship a debug-signed APK.**
-3. Name it `<app-name>-v<VERSION>.apk` — rename Gradle's generic output if needed.
-   **"debug" in the filename = wrong variant = ship failure.**
-4. Attach as release asset — an Android release without an APK is a ship failure
-5. Verify the APK appears in release assets with correct name and reasonable size
-
-**Platform expectations.** The Linux / Windows / Android table in the CI-driven
-path above applies here too — it describes what a correct release artifact looks
-like, not how CI happens to produce it. Check the artifact against its platform
-row before publishing.
-
-**Execution — present commands per Section 5.8.** The tag push goes to the user
-even when Claude is executing the rest (Section 5.8, "Tag pushes and ref
-deletions are the exceptions"), in both modes, so this splits into two blocks:
-
-Claude runs (or presents, on a local session):
-```
-gh pr merge <number> --merge --delete-branch
-```
-
-Same caveat as the CI-driven path's step 2: when Claude is executing this
-rather than presenting it, drop `--delete-branch` and hand the branch deletion
-over with the tag block. The flag belongs in a block the user runs.
-
-**Confirm the merge landed before handing over the tag block below** — same
-check as the CI-driven path (`gh pr view <number> --json state -q '.state'`
-must read `MERGED`). There is no gate job here to catch a premature tag the
-way a CI release workflow's own version check would (this path has no such
-workflow by definition), so this manual confirmation is the only thing
-standing between a tag and the wrong commit.
-
-The user runs — stop here until they confirm the tag is on the remote. **This
-is the same in semi-autonomous mode**; what changes there is that the full
-pre-tag report goes above this block (`AUTO_MODE.md`,
-checkpoint 2). From the user's local clone of the repo — no `cd`, same reason
-as the CI-driven path:
-```
-git fetch origin
-git tag v2026.10.19 <full merge-commit SHA>
-git push origin v2026.10.19
-```
-The same standard block as the CI-driven path, with the version guard run by
-Claude first (`git show <sha>:<version-file>`) and its result said above the
-block.
-
-Once pushed, don't take "done" at face value — confirm the tag exists *and*
-points at the merge commit, not just that some tag by that name exists:
-```
-git ls-remote --tags origin v2026.10.19
-```
-
-If the push instead reports `error: src refspec v2026.10.19 does not match any`
-instead of a `403`, the tag was never created locally — see the
-troubleshooting note under the CI-driven path's tag step above. Re-run
-`git tag v2026.10.19 <full merge-commit SHA>` from inside the clone and push again.
+**Merge and tag with steps 2 and 3 above**, the same commands and checks. There
+is no release workflow here to catch a premature tag, so those checks are the
+only thing between the tag and the wrong commit.
 
 Then, once `git ls-remote --tags origin v2026.10.19` shows the tag:
 ```
 gh release create v2026.10.19 <artifacts> --title "v2026.10.19" --notes "..."
 ```
 
-**Post-ship verification (mandatory):** The gate does not pass without all four:
-1. **Tag on remote:** `git ls-remote --tags origin v2026.10.19` returns the tag
-2. **Release exists:** visible via `gh release view v2026.10.19`
-3. **PR merged:** state is "merged", not just "closed"
-4. **Assets match:** expected artifacts are attached per detection above
-
-**Do not open a tracker-only PR to record SHIP ✅.** Same rule as the
-CI-driven path above (step 7): locally the state file is untracked; on a
-remote container it shipped inside the release PR at ⏳, and the post-tag line
-folds into the next release's PR. The tag, the
-release and the changelog entry are the durable record in the meantime.
+**Then steps 6 and 7 above**, the same four checks and the same record.
 
 > ✅ **SHIP GATE PASSED** — PR merged, tag v2026.10.19 pushed, release published
 > Verified: tag ✅ | release ✅ | PR merged ✅ | assets ✅
@@ -505,8 +319,7 @@ If any check fails, fix and re-verify — do not pass with failures outstanding.
 2. Prune stale remote-tracking refs: `git remote prune origin`
 3. Present cleanup commands formatted for the user's shell (Section 5.8)
 
-This prevents stale branches from accumulating. `--delete-branch` on `gh pr merge`
-handles the remote branch; these steps handle the local side.
+The remote branch went with the tag block (step 3).
 
 #### Updating an existing release (`--clobber`)
 

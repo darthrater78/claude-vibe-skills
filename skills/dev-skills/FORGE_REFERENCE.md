@@ -23,7 +23,7 @@ session locally, or through Remote Control." Then stop.
 
 | | GitHub | Self-hosted forge |
 |---|---|---|
-| `gh` / GitHub MCP | yes | the forge's CLI (`tea`, `glab`), its MCP server, or its REST API, in that order of preference |
+| `gh` / GitHub MCP | yes | the forge's CLI (`gt` or `tea`, `glab`), its MCP server, or its REST API, in that order of preference |
 | Gates, tracks, commit approval, mode | unchanged | **unchanged** |
 | Tag push, ref deletions (§5.8) | the user runs them | **Claude may run them, and the user is asked each time** (below) |
 | CI | GitHub Actions | Gitea/Forgejo Actions (same syntax) or GitLab CI |
@@ -36,8 +36,9 @@ On GitHub these go to the user because Claude's credentials are denied on
 them (§5.8). On the user's own forge they are not, so the reason is gone.
 The approval stays: **every tag push, tag creation, ref deletion and release
 deletion is asked of the user, one by one, in Claude Code's own permission
-prompt.** The enforcement checks turn A6's deny into that ask while the gate
-file carries the `Forge:` row (`ENFORCEMENT.md`, A6). A blanket "yes to all
+prompt.** The enforcement checks turn A6's deny into that ask when `origin`'s
+host isn't a public service, or the gate file has a `Forge:` row
+(`ENFORCEMENT.md`, A6). A blanket "yes to all
 tags" doesn't exist: each one is asked.
 
 - **Everything before it is unchanged.** The tag still waits for Gate 6's
@@ -64,8 +65,8 @@ one `AskUserQuestion` call, together with the session-start questions.
 
 1. **Identify the forge with unauthenticated reads.** Never guess it from
    the hostname.
-   - `curl -sS https://<host>/api/v1/version` → `{"version":"1.22.3"}` is
-     Gitea; a version with `+gitea` or `forgejo` in it, or an answer from
+   - `curl -sS https://<host>/api/v1/version` → `{"version":"29.0.0"}` is
+     Gitea (`1.x.y` before 2026-09); a version with `+gitea` or `forgejo` in it, or an answer from
      `/api/forgejo/v1/version`, is Forgejo.
    - `curl -sS -o /dev/null -w '%{http_code}' https://<host>/api/v4/version`
      → `401` (or `200`) is GitLab.

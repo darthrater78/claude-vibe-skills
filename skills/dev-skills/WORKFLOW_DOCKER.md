@@ -47,7 +47,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Docs-only changes skip the jobs below; a failed or unsure check runs them
@@ -96,7 +96,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ci-image:test
-          version: v0.74.0
+          version: v0.77.0
           trivy-config: trivy.yaml
           trivyignores: .trivyignore.yaml
           format: table
@@ -234,7 +234,7 @@ jobs:
       # Docker Hub: docker/login-action with DOCKERHUB_USERNAME / DOCKERHUB_TOKEN
       # AWS ECR: aws-actions/amazon-ecr-login
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -266,8 +266,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           # ADAPT: add platforms for multi-arch
           # platforms: linux/amd64,linux/arm64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha   # read only: no other run can use a tag's cache
 
       # Two runs over the same digest. This one never fails: it writes SARIF
       # for the repo's Security tab. ADAPT: a private repo without GitHub
@@ -276,7 +275,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
-          version: v0.74.0
+          version: v0.77.0
           trivy-config: trivy.yaml
           trivyignores: .trivyignore.yaml
           format: sarif
@@ -285,7 +284,7 @@ jobs:
 
       - name: Upload scan to the Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-results.sarif
           category: trivy-image
@@ -296,7 +295,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
-          version: v0.74.0
+          version: v0.77.0
           skip-setup-trivy: true
           trivy-config: trivy.yaml
           trivyignores: .trivyignore.yaml
@@ -335,6 +334,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md
@@ -386,7 +386,7 @@ jobs:
           echo "ref=ghcr.io/${GITHUB_REPOSITORY,,}:${tag#v}" >> "$GITHUB_OUTPUT"
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -396,7 +396,7 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ steps.image.outputs.ref }}
-          version: v0.74.0
+          version: v0.77.0
           trivy-config: trivy.yaml
           trivyignores: .trivyignore.yaml
           format: sarif
@@ -405,7 +405,7 @@ jobs:
 
       - name: Upload scan to the Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-results.sarif
           category: trivy-weekly

@@ -42,8 +42,8 @@ sessions never need it. Section numbers point at `SKILL.md`.
    `git push`) that run unmodified in every shell `SHELL_REFERENCE.md` lists.
    So there is no clone path to ask for and no shell to ask about — put "run
    this from your local clone" in the prose above the block and leave the block
-   itself copyable as given (`SHELL_REFERENCE.md`, "Tag and ref-deletion blocks
-   carry no `cd`").
+   itself copyable as given (`SHELL_REFERENCE.md`, "Tag and ref-deletion
+   blocks").
 5. **Step 3 (sync offer) is usually unnecessary** — the clone is fresh as of
    session start. Still run `git fetch origin` before Gate 5 in case the branch
    moved during a long session.

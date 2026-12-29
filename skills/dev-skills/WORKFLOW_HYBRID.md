@@ -48,7 +48,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Docs-only changes skip the jobs below; a failed or unsure check runs them
@@ -79,7 +79,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 'lts/*'
           cache: 'npm'
@@ -93,11 +93,11 @@ jobs:
       # Copies the built web assets into android/ and installs the native
       # plugins. It runs before any secret touches the disk.
       - name: Sync Capacitor
-        run: npx cap sync android
+        run: npx --no-install cap sync android
 
       # ADAPT: Capacitor 7+ needs JDK 21; Capacitor 6 builds on 17.
       - name: Set up JDK
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -108,7 +108,7 @@ jobs:
       # cache-provider: basic is the MIT-licensed actions/cache provider; the
       # default "enhanced" one is proprietary and free only on public repos.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
 
@@ -245,10 +245,10 @@ jobs:
           fi
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 'lts/*'
-          cache: 'npm'
+          node-version: '26.15.1'  # ADAPT: newest patch of the Active LTS line
+          package-manager-cache: false   # a poisoned cache would ship
 
       - name: Install dependencies
         run: npm ci
@@ -259,11 +259,11 @@ jobs:
       # Copies the built web assets into android/ and installs the native
       # plugins. It runs before any secret touches the disk.
       - name: Sync Capacitor
-        run: npx cap sync android
+        run: npx --no-install cap sync android
 
       # ADAPT: Capacitor 7+ needs JDK 21; Capacitor 6 builds on 17.
       - name: Set up JDK
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -271,12 +271,11 @@ jobs:
       # Also validates every Gradle wrapper jar in the repo against Gradle's
       # published checksums (validate-wrappers defaults to true), so a
       # tampered gradle-wrapper.jar fails here instead of running.
-      # cache-provider: basic is the MIT-licensed actions/cache provider; the
-      # default "enhanced" one is proprietary and free only on public repos.
+      # A release restores no dependency cache: a poisoned one would ship.
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-provider: basic
+          cache-disabled: true
 
       # The keystore goes to $RUNNER_TEMP, outside the checkout, and only
       # after every install step above. android/app/build.gradle reads the

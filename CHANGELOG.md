@@ -4,6 +4,65 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2026.12.29] — 2026-12-29
+
+### Breaking
+- **Installs without an exact version are blocked.** `npm install x`, `npx x`,
+  `pip install x`, `curl … | sh`, `docker run image` and the same in a workflow,
+  Dockerfile, compose file or manifest edit. Name the version, or install from
+  the lockfile. System package managers and project files with loose versions
+  ask you. *(A13, B10, B8)*
+- **A force-push to a branch always asks.** *(A14)*
+
+### Added
+- **Dependency integrity audit** (`DEPENDENCY_AUDIT.md`), on every release and
+  on "audit my dependencies": is everything pinned, is the lockfile honest, does
+  the installed code match it, and did the publisher really release it.
+- **Gitea 29.** `gt`, which replaces the archived `tea`, is mapped and checked
+  like `gh`. The Gitea file says what works from which version (`permissions:`,
+  OIDC, merge queue), and offers automatic deletion of merged branches,
+  immutable releases and expiring tokens.
+- **CI does each piece of work once** (`WORKFLOW_REFERENCE.md`, "Efficiency"):
+  one run per commit, one build per job, cheapest check first, dependencies
+  cached, nothing retested at release. Claude traces the scripts each step
+  calls and applies it without being asked, to local builds too. An edit that
+  adds a double trigger, a repeated command or an uncached install is blocked
+  with the fix, and the weekly audit lists the ones you already have. *(B8)*
+- **The check tests run on Windows in CI.** 249 new test cases.
+
+### Fixed
+- **The checks crashed on Windows** when the home, temp or plugin path held a
+  backslash: git was blocked, and every other command went through unchecked.
+  Windows and Git Bash paths to the plugin folder are recognised too.
+- **A crashed check says so.** A command that isn't a git, forge or docker one
+  still goes through, now with a visible "not checked" warning.
+- **On your own forge, Claude can delete a merged branch again**, on your yes.
+  The checks read the server from git's config; before, a gate file with no
+  `Forge:` row turned the question into a block.
+- **Gaps in the checks:** a fork could push to upstream's default branch;
+  GitHub MCP file commits to the default branch and release edits skipped the
+  release rules; a PR could open with findings still open; the shell could edit
+  settings while the checks were declined; the documented macOS `HOST_IP`
+  recipe was denied; `docker://` steps, workflow container images and
+  composite actions weren't read.
+- **Outdated advice:** Node 26 is the LTS line, requests and flask examples had
+  known CVEs, Android's `EncryptedSharedPreferences` is deprecated (Tink now),
+  and every action pin is current, CodeQL's past GHSA-r4rr-x8p7-qv2x.
+
+### Changed
+- **One command per step.** The ship procedure showed `gh pr merge
+  --delete-branch` and then said to drop the flag, and gave the tag steps twice
+  in two forms. It is now one path, 11KB shorter. Duplicated and contradictory
+  rules are gone from ten other files, and a blocked install names the command
+  to run instead.
+- **The skill's own workflow-lint template ran twice on every PR push**, and
+  repos copied it.
+- **Release templates restore no npm or Gradle cache**, which could carry
+  poisoned files into a published build.
+- **A newer merge no longer cancels CI on the default branch**, which left the
+  earlier commit impossible to release without a manual run.
+- **The updater verifies the download** with `gh attestation verify`.
+
 ## [2026.12.19-2] — 2026-12-19
 
 ### Added

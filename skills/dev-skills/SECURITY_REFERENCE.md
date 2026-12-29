@@ -26,7 +26,8 @@ platform file the project matches (`WORKFLOW_REFERENCE.md` Step 1 signals):
    routes, crypto, token, secret, password)
 3. Grep for dangerous patterns (`eval(`, `shell=True`, `pickle.loads`, `md5`,
    `Invoke-Expression`, `innerHTML`, hardcoded strings, `.env` files)
-4. Apply every security rule from `SKILL.md` Section 4 and this file
+4. Apply every security rule from `SKILL.md` Section 4 and this file, and run
+   the dependency integrity audit (`DEPENDENCY_AUDIT.md`)
 5. Output findings by severity (🚨 Critical, ⚠️ High, 📝 Medium, 💡 Low) with
    file:line, description, and fix
 6. End with a summary: files scanned, findings by severity, top 3 next steps.
@@ -82,7 +83,8 @@ These rules apply as code is written, not just during Gate 3 scans.
 - Never write a version number from memory — look up the current release before
   pinning; a remembered version is stale the day it is written
 - A package or runtime with LTS lines stays on LTS — see "LTS lines" below
-- Pin exact versions, and keep the lockfile committed
+- Every install names an exact version — see "Pin every install" below — and
+  the lockfile stays committed
 - A pinned version is not a safe version: pinning decides *which* CVEs you carry
 - Re-audit the whole tree on every security gate, not only when the manifest
   changes — the version stands still, the advisories do not
@@ -100,7 +102,7 @@ These rules apply as code is written, not just during Gate 3 scans.
 - Credential hierarchy: secrets manager > OS credential store > encrypted file > env var > never hardcode
 
 **Python best practices:**
-- Type hints on every function signature. Use `from __future__ import annotations` for Python ≤3.9.
+- Type hints on every function signature.
 - Context managers (`with`) for all resources. Always `encoding="utf-8"` on `open()`.
 - `pathlib.Path` over string path concatenation.
 - `secrets` module for tokens/nonces/session IDs — never `random`.
@@ -458,11 +460,11 @@ flask
 # bad — pinned, reproducible, and vulnerable. Pinning froze the CVEs in
 # place; this is the version a model writes from memory
 requests==2.28.0        # CVE-2023-32681, fixed in 2.31.0
-flask==2.0.1            # 3 majors behind current
+flask==2.0.1            # a major version behind
 
 # good — pinned to the current release, audit clean
-requests==2.32.3
-flask==3.0.3
+requests==2.34.2
+flask==3.1.3
 ```
 
 **Look the version up; never recall it.** The check is one command per
@@ -477,6 +479,26 @@ go list -m -versions <module>          # Go
 composer show --all <vendor/package>   # PHP
 dotnet package search <pkg>            # .NET (SDK 9+; else check nuget.org)
 ```
+
+**Pin every install.** Not only the manifest: a tool fetched once by `npx`, a
+`pip install` in a workflow, a base image and an installer script all run
+with the same access. The checks deny the unpinned form (`ENFORCEMENT.md`, A13, B8, B10).
+
+| Installing with | Pinned form | From a lockfile |
+|---|---|---|
+| npm, pnpm, Yarn, Bun | `npm install --save-exact pkg@1.2.3` | `npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`, `bun install --frozen-lockfile` |
+| npx, `dlx`, bunx, `npm create` | `npx pkg@1.2.3`, or a dev dependency | `npx --no-install pkg` |
+| pip | `pkg==1.2.3` | `pip install --require-hashes -r requirements.txt` (hashes: `pip-compile --generate-hashes`) |
+| uv, pipx | `uv add pkg==1.2.3`, `uvx pkg@1.2.3`, `pipx install pkg==1.2.3` | `uv sync --locked` |
+| Cargo | `cargo install pkg@1.2.3 --locked` | `cargo build --locked` |
+| Go | `go install mod/cmd@v1.2.3` | `go.sum`, with the checksum database on |
+| .NET | `dotnet add package X --version 1.2.3`, tools in a manifest | `dotnet restore --locked-mode` |
+| gem, Composer | `gem install x -v 1.2.3`, `composer require a/b:1.2.3` | `bundle install`, `composer install` |
+| winget, choco, PowerShell | `--version`, `-RequiredVersion` | |
+| Git source | the full 40-character commit SHA | |
+| Container image | a version tag, plus `@sha256:…` in a production `FROM` | |
+| Install script (`curl … \| sh`) | never piped: download a named version, check its published checksum, then run it | |
+| apt, dnf, brew, apk | the user decides each one on their machine; in an image, the pinned base is the pin | |
 
 **LTS lines: stay on LTS, and on the newest one.** Where a package or runtime
 publishes long-term-support lines (Node.js, .NET, Java, Ubuntu, Debian,
@@ -500,7 +522,7 @@ that away without anyone deciding to.
   Low finding, and the upgrade gets planned.
 - **Pin the exact version**, never a floating `lts` tag (`node:lts`,
   `lts/*` in a Dockerfile). The one exception is the CI runtime in a workflow
-  template, where `lts/*` is the point.
+  template, where `lts/*` is the point. A release workflow pins it.
 - Ecosystems with no LTS lines (Python, most npm and PyPI libraries) keep
   "latest stable".
 
@@ -509,17 +531,16 @@ that away without anyone deciding to.
 FROM node:26.10.0-alpine         # not LTS until 2026-10-28
 
 # good — newest patch of the newest settled LTS, looked up the same day
-FROM node:24.22.1-alpine         # Active LTS, 2026-10-21 security release
+FROM node:26.15.1-alpine         # Active LTS (as of 2026-12)
 ```
 
 Look up the LTS lines and their end-of-support dates; never recall them:
 
-**endoflife.date's `lts` can be a date instead of `true`.** A line whose `lts`
-date is still in the future is not LTS yet, so compare it with today; a truthy
-check calls Node 26 LTS months early. The `jq` lines need `jq` installed.
+The `jq` lines need `jq` installed.
 
 ```bash
-curl -sf https://endoflife.date/api/<product>.json   # any product: lts, eol, latest
+# any product: isLts, isEol and latest.name for each line
+curl -sf https://endoflife.date/api/v1/products/<product> | jq '.result.releases[]|{name,isLts,isEol,latest:.latest.name}'
 curl -sf https://nodejs.org/dist/index.json | jq -r '[.[]|select(.lts)][0].version'
 curl -sf https://api.adoptium.net/v3/info/available_releases | jq .most_recent_lts
 curl -sf https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json \
@@ -536,7 +557,7 @@ pip-audit                              # Python
 cargo audit                            # Rust
 govulncheck ./...                      # Go
 dotnet list package --vulnerable --include-transitive
-osv-scanner scan source .              # any ecosystem, incl. lockfiles
+osv-scanner scan source -r .           # any ecosystem, incl. lockfiles
 ```
 
 **Fixing a transitive advisory** means moving the parent to a range that pulls
@@ -548,7 +569,7 @@ the fixed child — not pinning the child behind its parent's back:
 urllib3==1.26.17
 
 # good — move the parent forward so the fixed child comes with it
-requests==2.32.3        # pulls urllib3 >= 1.26.17
+requests==2.34.2        # pulls urllib3 >= 1.26.17
 ```
 
 For an ecosystem that supports it, an override/resolution is the explicit form

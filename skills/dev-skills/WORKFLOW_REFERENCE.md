@@ -1,20 +1,14 @@
 # GitHub Workflow Reference
 
-This is a reference file — not a standalone skill. It is loaded on demand by
-the dev-skills skill (`SKILL.md`) in the same way as `SECURITY_REFERENCE.md`,
-`QUALITY_REFERENCE.md`, and `SHELL_REFERENCE.md`. It provides the workflow
-selection and audit procedures, the linting rules, and the best practices that
-apply to every template. The ten templates themselves are separate
-`WORKFLOW_<ENVIRONMENT>.md` files, loaded one at a time by the environment
-detection in Step 1 — see "Workflow templates" below. The primary skill decides
-when to load this file; this file decides which template comes with it.
+The workflow selection and audit procedures, the linting rules, and the best
+practices every template follows. Each template is its own
+`WORKFLOW_<ENVIRONMENT>.md`, picked in Step 1.
 
 **Loaded by the primary skill when:**
 - session start (step 6) detects a missing CI build check or release workflow
 - the user asks to create, update, or review a GitHub Actions workflow
 - the user asks to audit existing workflows ("audit my workflows", "review my
   CI", "check my GitHub Actions")
-- Gate 6 needs a release workflow and none exists
 
 ---
 
@@ -58,6 +52,8 @@ session start detects workflows that exist but may have issues — read every
      comment says so — the CI-passed exemption below), no `permissions:`
      block (every job gets the repo's default token scope), a first-party
      action (`actions/*`, `github/*`) on a branch ref such as `@main`, a
+     `run:` script that installs unpinned software or pipes a download into a
+     shell (`SECURITY_REFERENCE.md`, "Pin every install"), a
      Docker release that puts a version tag on an image no scan has passed
      (`WORKFLOW_DOCKER.md`: push by digest, Trivy gate, then tag), a job
      the docs-only rule covers that runs on a docs-only change (Reliability,
@@ -65,8 +61,7 @@ session start detects workflows that exist but may have issues — read every
    - 📝 **Medium** — CI reimplements build inline instead of calling project
      scripts, no `set -euo pipefail` in multi-line run blocks (report-only
      steps exempt, Reliability), no artifact
-     verification after upload, CI trigger is a bare `push:` (also matches tag
-     pushes — runs the suite twice on release) instead of a branch filter,
+     verification after upload, anything that breaks an Efficiency rule (below),
      no `lint-workflows.yml` for a repo with multiple workflow files, a
      release job re-running a check (lint, shellcheck, full suite) the gate
      job already required CI to have passed for that exact commit, a Gradle
@@ -108,7 +103,8 @@ session start detects workflows that exist but may have issues — read every
    credential reaches it, and otherwise ask the user instead of reporting
    them missing.
 
-5. **Check for drift.** If both a local dev workflow and CI exist, verify
+5. **Trace for repeated work** (Efficiency, below), through every script the
+   steps call. Then **check for drift.** If both a local dev workflow and CI exist, verify
    that CI calls the project's own scripts rather than reimplementing inline.
 
 6. **Output the audit report:**
@@ -200,7 +196,7 @@ relevant questions batched together.
    Container Registry / AWS ECR / other)
 2. **Artifact attachment** (when ambiguous): Should compiled artifacts be
    attached to the GitHub release for download?
-3. **Signing** (Windows / Android): What signing secrets are needed?
+3. **Signing** (Windows / macOS / Android / hybrid): What signing secrets are needed?
    (certificate name, keystore, etc.)
 4. **Release notes source**: Extract from CHANGELOG.md, or generate from PR
    description?
@@ -211,7 +207,7 @@ relevant questions batched together.
    `WORKFLOW_DEVRELEASE.md`
 7. **Workflow linting**: Add `lint-workflows.yml` (runs `actionlint` on
    `.github/workflows/**` changes)? Recommended whenever any workflow is being
-   added — see [Workflow linting](#workflow-linting).
+   added — `WORKFLOW_LINT.md`.
 
 **Environment-specific questions to include in the same turn:**
 
@@ -221,6 +217,8 @@ relevant questions batched together.
 | Windows | Build tool (MSBuild / dotnet)? Framework version? Installer type (MSI / NSIS / InnoSetup / none)? |
 | Linux | Build system (make / cmake / meson / python)? Package format (none / .deb / .rpm / tarball)? |
 | Home Assistant | HACS validation needed? Minimum HA version? |
+| macOS | Scheme? Developer ID certificate and notary key available? |
+| Hybrid (Capacitor) | Web build command? Capacitor version? Signing keystore configured? |
 | Android | Min SDK version? Target SDK? Signing keystore configured? Build variant (debug / release)? |
 | Scripts | Primary shell (bash / sh / zsh)? Any interpreted languages to lint (Python / Ruby)? |
 
@@ -239,91 +237,15 @@ After the user answers the Step 3 questions:
 2. **Run the [review checklist](#workflow-review-checklist)** against the
    generated workflow to catch any missed best practices
 3. **Present the files to the user for review** before writing them. Show
-   the complete YAML and explain what each section does — this is a teaching
-   moment for the citizen coder
+   the complete YAML and explain in plain words what each section does
 4. **Write the files** only after the user approves. Commit discipline
    (Section 1 of SKILL.md) applies — never auto-commit workflow files
 5. **Recommend Dependabot** if `.github/dependabot.yml` doesn't exist yet —
    suggest it alongside the new workflows, with an entry for **every ecosystem
    in the repo**, not just `github-actions` (`WORKFLOW_DEPENDABOT.md`)
 6. **Recommend `lint-workflows.yml`** if it doesn't exist yet — suggest it
-   alongside the new workflows, the same way Dependabot is suggested. See
-   [Workflow linting](#workflow-linting).
-
----
-
-## Workflow linting
-
-A dedicated, fast, static-analysis-only workflow for the repo's own
-`.github/workflows/**` files: YAML syntax, expression/context typos, job
-dependency shape, and a shellcheck pass over `run:` blocks — all via
-[`actionlint`](https://github.com/rhysd/actionlint), without starting a
-runner environment for the app itself. Offer it whenever a CI or release
-workflow is being created or audited, the same way Dependabot is offered —
-it's what lets the CI build check safely exclude
-`.github/workflows/**` from its own trigger paths without losing coverage for
-edits to the workflow files themselves (a broken YAML file or a typo'd
-`${{ }}` expression is the common mistake for a workflow edit; actionlint
-catches it without waiting for the app's own suite to run).
-
-`actionlint` ships as a binary, not a GitHub Action, so it can't be pinned to
-a commit SHA the usual way. Pin the version and verify the release's own
-checksum before executing it — download an unpinned or unverified binary and
-you're running someone else's code with this job's token:
-
-```yaml
-name: Lint workflows
-
-on:
-  push:
-    branches: ['**']
-    paths:
-      - '.github/workflows/**'
-  pull_request:
-    paths:
-      - '.github/workflows/**'
-
-permissions:
-  contents: read
-
-concurrency:
-  group: lint-workflows-${{ github.ref }}
-  cancel-in-progress: true
-
-jobs:
-  actionlint:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Download actionlint
-        env:
-          # Bumped by hand; checksum copied from the release's own
-          # *_checksums.txt, not computed after the fact, so a tampered or
-          # substituted binary is refused rather than silently trusted.
-          ACTIONLINT_VERSION: 1.7.12
-          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
-        run: |
-          set -euo pipefail
-          curl -fsSL -o actionlint.tar.gz \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
-          tar xzf actionlint.tar.gz actionlint
-
-      - name: Run actionlint
-        run: ./actionlint -color
-```
-
-**Adaptation notes:**
-- Check [actionlint's releases page](https://github.com/rhysd/actionlint/releases)
-  for the current version and its published `_checksums.txt` when bumping —
-  never write the checksum from memory.
-- This workflow is why the CI build check's own trigger can safely carry
-  skip workflow-file changes (see Reliability, above) — without
-  it, that exclusion would leave workflow-file edits completely unchecked.
+   alongside the new workflows, the same way Dependabot is suggested. Load
+   `WORKFLOW_LINT.md` to write it.
 
 ---
 
@@ -414,7 +336,7 @@ and match the patterns already used in this repo's own workflows.
   ```
   The full version — with a wait loop for a run still in progress, since
   tagging right after pushing the branch is normal and CI takes minutes — is
-  in every release template below. Rerunning the whole suite on tag push
+  in each `WORKFLOW_<ENVIRONMENT>.md` release template. Rerunning the whole suite on tag push
   instead would re-prove what the branch push already proved, at the cost of
   the suite's full runtime on every release; asking the API what already
   happened is the cheaper and equally strict check.
@@ -430,7 +352,7 @@ and match the patterns already used in this repo's own workflows.
       TAG: ${{ github.ref_name }}
     run: |
       set -euo pipefail
-      version="<extractor for this ecosystem — see the release template below>"
+      version="<extractor for this ecosystem — see this ecosystem's release template>"
       if [ -z "$version" ]; then
         echo "::error::No version found. Refusing to publish."
         exit 1
@@ -488,13 +410,52 @@ and match the patterns already used in this repo's own workflows.
         name: production
   ```
 
+### Efficiency — each piece of work runs once
+
+The standard for every workflow Claude writes, edits or audits. Apply it
+without being asked, and fix what breaks it in the same change. Speed never
+comes from dropping a check, a pin, a scan or a release guard.
+
+**Trace before writing.** List what runs for one change on the PR, on the
+merge and on the tag, and **open every script a step calls**: most repeats hide
+there (`package` runs `build`, which runs `typecheck`).
+
+1. **One run per commit.** `push` on the default branch only, plus
+   `pull_request`. The run after the merge stays: the release gate reads it,
+   and it fills the cache every PR starts from.
+2. **One install, one compile, one build per job.** Call the outermost command
+   and drop the steps it already contains. `dotnet publish` compiles, so don't
+   `dotnet build` the same project for another runtime first. Browser tests
+   use the build the job just made, unless they need a different one.
+3. **Cheapest check first**: lint, types, unit tests, build, browser tests.
+4. **A second job only when it pays**: it needs another OS or other
+   permissions, or runs longer than its own checkout and install. Otherwise
+   it's a step.
+5. **Cache dependencies in CI** (`cache:` on the setup action; `setup-dotnet`
+   fails without a committed `packages.lock.json`) and Docker layers. In a
+   Dockerfile, copy the lockfile and install before copying the source, with
+   any per-run `ARG` below both. **No dependency cache in a release
+   workflow**: a poisoned one would ship (Docker layers may be read there, since
+   the image is scanned before its tag). Don't cache Playwright's browsers:
+   restoring takes as long as downloading.
+6. **A release builds its artifact once and retests nothing** the CI-passed
+   gate already covers.
+7. **A schedule runs only what time can change**: the vulnerability audit and
+   scan, on Linux, never the build and tests.
+8. **Simplest form that works.** More than about 15 lines of shell is a
+   project script. A step nobody can name a use for goes.
+
+Report a fix as what ran before and what runs now ("4 builds → 2"), with
+times from real runs (`gh run view <id> --json jobs`), never estimates.
+
 ### Reliability
 
 - **Concurrency groups** — prevent races on the same branch or tag:
   ```yaml
   concurrency:
     group: ci-${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true    # for build checks
+    # A cancelled run on the default branch would leave that commit unreleasable.
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   concurrency:
     group: release-${{ github.ref }}
     cancel-in-progress: false   # NEVER cancel a release in flight
@@ -518,8 +479,7 @@ and match the patterns already used in this repo's own workflows.
   summary) uses `set -uo pipefail` without `-e`, under a comment saying it
   reports and never fails.
 - **Branch-filtered `push:`, plus `workflow_dispatch:`, on the CI trigger.**
-  A bare `push:` also matches a tag push, so tagging a commit CI already
-  passed runs the whole suite again; `['**']` runs it twice for each PR. A
+  A bare `push:` also matches a tag push, and `['**']` runs every PR twice. A
   branch or dev tag that needs a run before any PR uses the dispatch
   (`GATE_REFERENCE.md`, Gate 2):
   ```yaml
@@ -683,7 +643,8 @@ every item:
       set `validate-wrappers: false`); a job that uses `setup-java`'s
       `cache: gradle` instead adds `gradle/actions/wrapper-validation`
       (`WORKFLOW_ANDROID.md`)
-- [ ] Concurrency groups (cancel-in-progress for CI, never for release)
+- [ ] Concurrency groups (cancel-in-progress for PR runs, never for the
+      default branch or a release)
 - [ ] Timeouts on all jobs
 - [ ] Tag-on-default-branch verification in release workflows
 - [ ] Release workflows gate on CI having passed for the tagged commit —
@@ -695,9 +656,8 @@ every item:
       tag-derived/computed and documented as exempt
 - [ ] Release notes extracted from CHANGELOG.md or PR body
 - [ ] Release job doesn't re-run a check the gate job already required to
-      pass on this exact commit (lint, shellcheck, the full test suite) —
-      the gate's job is proof it already ran and passed; redoing it in the
-      release job burns runner time re-proving what's already known
+      pass on this exact commit (lint, shellcheck, the full test suite)
+- [ ] Every Efficiency rule holds, traced through the scripts each step calls
 - [ ] CI calls project's own scripts, not inline reimplementations
 - [ ] Build, test and lint jobs skip docs-only changes via job-level change
       detection (Reliability), with branch protection read before suggesting
@@ -720,7 +680,8 @@ These rules determine whether a release MUST have an artifact attached:
 |---|---|---|
 | **Docker** | No (image is pushed to registry) | The artifact IS the pushed image; the GitHub release is just release notes |
 | **Windows app** | **Yes — always** | Users download compiled binaries from releases; no other distribution channel |
-| **Android app** | **Yes — always** | Users download the APK to install on their device |
+| **macOS app** | **Yes — always** | Users download the notarized `.dmg`, `.pkg` or zipped `.app` |
+| **Android or hybrid app** | **Yes — always** | Users download the APK to install on their device |
 | **Linux app (compiled)** | **Yes — always** | Same as Windows — users need the binary |
 | **Linux app (interpreted)** | Ask the user | Some projects want a tarball for easy `curl \| tar`; others rely on pip/apt |
 | **Home Assistant** | No | HACS pulls directly from the tagged source code |

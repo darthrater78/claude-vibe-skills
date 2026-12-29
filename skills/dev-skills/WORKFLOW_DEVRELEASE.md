@@ -144,7 +144,7 @@ To add signing to a Docker release workflow, add these steps after the
       # (Rekor) that anyone can verify.
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign the container image
         env:
@@ -155,9 +155,8 @@ To add signing to a Docker release workflow, add these steps after the
 ```
 
 **Required changes when adding signing:**
-1. Add `id: build` to the `Build and push` step so the digest is accessible
-2. Add `id-token: write` to the `permissions:` block (needed for OIDC)
-3. Add `attestations: write` and `packages: write` if using attestation
+1. Add `id-token: write` to the `permissions:` block (needed for OIDC)
+2. Add `attestations: write` and `packages: write` if using attestation
 
 **How users verify the signature:**
 ```bash

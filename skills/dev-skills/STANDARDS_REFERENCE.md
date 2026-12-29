@@ -1,8 +1,8 @@
 # Project Standards Reference
 
 Loaded by the dev-skills skill **when a project or feature that a project
-standard applies to is being designed** (`SKILL.md` §10), and by Gates 1, 3
-and 4 when they check one. `SKILL.md` §10 lists them; this file holds each
+standard applies to is being designed** (`SKILL.md` §10), and by Gate 4 for
+a compose quickstart. `SKILL.md` §10 lists them; this file holds each
 rule in full and how to build it. Section numbers point at `SKILL.md`.
 
 ---
@@ -15,9 +15,7 @@ rule in full and how to build it. Section numbers point at `SKILL.md`.
    encrypted at rest, how, and where the key lives. "Not needed, because …" is
    an answer. Silence is not.
 2. **Login means TOTP, 30-day trust, and a rescue path, offered.** Any project
-   with user authentication gets all three offered: **TOTP 2FA**, a **"trust
-   this device for 30 days"** option, and an **unlock / rescue feature** for a
-   locked-out user. The user decides. Record which were accepted or declined.
+   with user authentication gets all three offered (built as in "Login" below).
 3. **The main page links to GitHub and the latest release notes, without
    exception.** The README's top section, and the app's main page or screen
    when it has a UI, links to the GitHub repo (or its own forge's page,

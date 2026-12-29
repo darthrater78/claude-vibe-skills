@@ -543,7 +543,7 @@ def validate_email(raw: str) -> str:
 
 ```dockerfile
 # bad — hardcoded pip install list in Dockerfile drifts from requirements.txt
-FROM python:3.12-slim
+FROM python:3.14.11-slim
 WORKDIR /app
 COPY . .
 RUN pip install flask requests
@@ -552,7 +552,7 @@ CMD ["python", "app.py"]
 # → container crashes: ModuleNotFoundError: No module named 'pyotp'
 
 # good — install from the dependency file
-FROM python:3.12-slim
+FROM python:3.14.11-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -562,7 +562,7 @@ CMD ["python", "app.py"]
 
 ```dockerfile
 # bad — npm packages listed inline instead of from package.json
-FROM node:24.22.1-slim
+FROM node:26.15.1-slim
 WORKDIR /app
 COPY . .
 RUN npm install express cors
@@ -571,7 +571,7 @@ CMD ["node", "server.js"]
 # → container crashes: Cannot find module 'jsonwebtoken'
 
 # good — install from package.json lockfile
-FROM node:24.22.1-slim
+FROM node:26.15.1-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
