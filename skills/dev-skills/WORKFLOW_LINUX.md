@@ -253,7 +253,8 @@ jobs:
           #     "dist/myapp-${GITHUB_REF_NAME#v}-linux-x64.tar.gz" \
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            --latest
 ```
 
 ---

@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [2027.1.0] — 2027-01-02
+
+### Breaking
+- **Every project's version is now `YYYY.M.N`**: year, month without a leading
+  zero, and that month's release count from 0 (`2027.1.0`, `2027.1.1`, then
+  `2027.2.0`). It replaces `YYYY.MM.DD` with its `-2` suffix, and the separate
+  `YYYY.MMDD.N` form for npm, Cargo, Python, Apple and Docker projects. Each
+  project switches at its next release; existing tags and releases stay, and
+  the checks still read them. This release is the skill's own switch.
+
+### Added
+- Gate 1 warns when a project's previous version sorts above its new one
+  (`2027.101.0` is above `2027.1.1`).
+
+### Changed
+- Release workflow templates, and this repo's own, mark full releases
+  `--latest`, so an older tag that sorts higher can't keep the label.
+- The weekly Docker image scan takes its image from the release marked latest,
+  not from the highest-sorting tag.
+
+### Fixed
+- The checks no longer block help output such as `gh release create --help`.
+  `--help` as another flag's value, or after a variable, is still checked as
+  the command it is. *(A4)*
+
 ## [2026.12.29] — 2026-12-29
 
 ### Breaking

@@ -337,7 +337,8 @@ jobs:
           set -euo pipefail
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            --latest
 ```
 
 ### Weekly image scan — `.github/workflows/image-scan.yml`
@@ -370,15 +371,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
 
-      # The newest stable version tag, never a floating :latest.
+      # The release marked latest, by its version tag, never a floating :latest.
       - name: Find the newest release
         id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag="$(git tag --list 'v*' --sort=-v:refname | grep -v -- '-' | head -n1 || true)"
+          tag="$(gh release view --json tagName --jq .tagName || true)"
           if [ -z "$tag" ]; then
             echo "::error::No release tag yet, so there is no published image to scan."
             exit 1

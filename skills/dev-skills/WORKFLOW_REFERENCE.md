@@ -570,6 +570,8 @@ times from real runs (`gh run view <id> --json jobs`), never estimates.
 - **Release notes from CHANGELOG.md** when the project maintains one. Extract
   the section for the current version. Fall back to PR body or auto-generated
   notes only when no changelog exists.
+- **Full releases pass `--latest`, pre-releases `--prerelease`.** To publish a
+  skipped older version, pass `--latest=false` instead.
 
 ---
 

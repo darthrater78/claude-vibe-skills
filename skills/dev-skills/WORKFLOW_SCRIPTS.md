@@ -239,7 +239,8 @@ jobs:
           #     "${GITHUB_REPOSITORY#*/}-v${version}.tar.gz" \
           gh release create "$GITHUB_REF_NAME" \
             --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            --latest
 ```
 
 ---

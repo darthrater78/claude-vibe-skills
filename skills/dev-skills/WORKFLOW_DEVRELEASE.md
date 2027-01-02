@@ -2,7 +2,7 @@
 
 Loaded on demand by the dev-skills skill, alongside `WORKFLOW_REFERENCE.md`,
 **only when the user wants a pre-release build from a feature branch (a
-`v2026.10.19-dev.1` tag, which brings the README dev-build banner) or wants a
+`v2027.1.1-dev.1` tag, which brings the README dev-build banner) or wants a
 container image signed with Cosign**. The
 workflow selection and audit procedures, the review checklist and the template
 best practices stay in `WORKFLOW_REFERENCE.md`.
@@ -80,14 +80,14 @@ release workflow:
        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
      run: |
        set -euo pipefail
-       prerelease_flag=""
+       release_flag="--latest"
        case "$GITHUB_REF_NAME" in
-         *-dev.*|*-alpha.*|*-beta.*|*-rc.*) prerelease_flag="--prerelease" ;;
+         *-dev.*|*-alpha.*|*-beta.*|*-rc.*) release_flag="--prerelease" ;;
        esac
        gh release create "$GITHUB_REF_NAME" \
          --title "$GITHUB_REF_NAME" \
          --notes-file release-notes.md \
-         $prerelease_flag
+         $release_flag
    ```
 
 **When suggesting workflows to the user,** ask whether they want dev release

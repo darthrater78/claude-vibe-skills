@@ -664,6 +664,13 @@ def pull_merges(args: list[str], root: str | None) -> bool:
     return False
 
 
+def forge_help(argv: list[str]) -> bool:
+    """`gh release create --help` only prints. Any other flag could take `--help` as its
+    value, and a variable could expand to one, so only plain words may come before it."""
+    args = drop_redirects(argv[1:])
+    return args[-1:] in (["--help"], ["-h"]) and all(re.fullmatch(r"[a-z][a-z-]*", a) for a in args[:-1])
+
+
 def classify(argv: list[str], root: str | None, depth: int = 0) -> list["Op"]:
     aliased = expand_alias(argv, root, depth)
     if aliased is not None:
@@ -692,6 +699,8 @@ def classify(argv: list[str], root: str | None, depth: int = 0) -> list["Op"]:
         elif sub == "pull" and pull_merges(args, root):
             ops.append(Op("work", "git pull of another branch (a merge)"))
     base = os.path.basename(argv[0]) if argv else ""
+    if base in ("gh", "glab", "gt", "tea") and forge_help(argv):
+        return ops
     if base == "gh" and len(argv) > 1:
         ops.extend(classify_gh(argv[1:]))
     elif base == "glab" and len(argv) > 1:
@@ -1003,7 +1012,7 @@ def docker_repo(root: str | None) -> bool:
 
 # A dev build's version (WORKFLOW_DEVRELEASE.md) belongs on its feature branch:
 # the default branch only ever carries versions that get a full release.
-# Semver pre-releases (1.2.0-dev.1, 2026.10.19-2-rc.1, -SNAPSHOT) and PEP 440 (1.2.0.dev1, 1.2.0rc1).
+# Semver pre-releases (2027.1.0-dev.1, the older 2026.10.19-2-rc.1, -SNAPSHOT) and PEP 440 (1.2.0.dev1, 1.2.0rc1).
 PRERELEASE = re.compile(r"\b\d+\.\d+\.\d+(-\d+)?(-(dev|alpha|beta|rc|pre|preview|snapshot)\b[0-9A-Za-z.-]*|\.?dev\d*\b|(a|b|rc)\d+\b)",
                         re.I)
 VERSION_SOURCES = [

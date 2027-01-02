@@ -24,20 +24,20 @@ No build starts until versioning is resolved.
    any shipped `compose.yaml` is a version reference** (`SKILL.md` §10). It is
    bumped with the rest, and `latest` there is a gate failure.
 3. Every version reference must show the same version: the new one from item 4.
-4. **Date versions, not semver.** The version is the user's local date of
-   the bump (or what the project's own version script gives), `YYYY.MM.DD`.
-   When the UTC date differs, say both and use local unless the user says
-   otherwise. A second release on the same date is `-2`, then `-3`: count
-   that date's tags in `git ls-remote --tags origin`. Tags are `v<version>`.
-   **Strict-semver projects** (the version lives in `package.json`,
-   `Cargo.toml`, `pyproject.toml`/`setup.cfg`, an Xcode `MARKETING_VERSION`,
-   or a Docker image tagged with `type=semver`) use `YYYY.MMDD.N` instead: MMDD without its leading zero and
-   N from 0 (`2026.1019.0`, `2026.1019.1`, `2026.105.0` for January 5),
-   because semver reads `-2` as a pre-release, Python rewrites it, and `01` is
-   invalid. A pre-release suffix follows the full version
-   (`2026.10.19-dev.1`, `2026.1019.0-rc.1`). The date is fixed when this gate
-   passes; a release that finishes after midnight keeps it. A project still
-   on semver switches at its next release, and its changelog entry says so.
+4. **Date versions, `YYYY.M.N`, for every project**: year, month without a
+   leading zero, and that month's release count from 0 (`2027.1.0`,
+   `2027.1.1`, then `2027.2.0`). Year and month are the user's local date at
+   the bump (when the UTC month differs, say both), fixed once this gate
+   passes. N is the highest N among that month's full-release tags in
+   `git ls-remote --tags origin`, plus 1, or 0 if there are none;
+   pre-releases don't count. Tags are `v<version>`, and a pre-release suffix
+   follows the full version (`2027.1.0-dev.1`, `2027.1.0-rc.1`).
+   **A project on another format** switches at its next release, and its
+   changelog entry says so; existing tags stay. If its previous version sorts
+   above the new one (`sort -V`: `2027.101.0` or `2027.01.15` above
+   `2027.1.1`), tell the user before passing: update checks and "newest tag"
+   lookups keep picking the old one until the new versions pass it. On
+   GitHub, full releases are created with `--latest`.
 5. **Repository link is mandatory.** Every project that has an app manifest
    (`package.json`, `pyproject.toml`, `Cargo.toml`, etc.) must include the
    `repository` / `homepage` / `[project.urls]` field pointing to the GitHub repo
@@ -65,13 +65,13 @@ No build starts until versioning is resolved.
    exactly how two and three versions go missing in a row:
 
    > 🚫 **VERSION GATE BLOCKED — the previous release never shipped.**
-   > v2026.10.12 is in the changelog and on the default branch, but has no tag on
+   > v2027.1.0 is in the changelog and on the default branch, but has no tag on
    > the remote. Gate 6 did not complete for it — most often a tag push that
    > came back `403` (Section 5.8) or a session that ended between merge and
    > tag.
    >
    > Finish it before bumping: tag its merge commit and let the release
-   > publish, or state explicitly that v2026.10.12 is being abandoned and why.
+   > publish, or state explicitly that v2027.1.0 is being abandoned and why.
 
    Retroactively tagging is usually a one-liner — find the merge commit that
    bumped `VERSION` to that release (`git log --oneline -- VERSION`) and tag it.
@@ -101,8 +101,8 @@ If any check fails:
 > - [e.g. "MainWindow.xaml still shows v1.0.0 in the title bar"]
 > - [e.g. "package.json missing repository field"]
 > - [e.g. "About dialog has repo link but no release notes link"]
-> - [e.g. "README top section has no link to the v2026.10.19 release notes"]
-> - [e.g. "v2026.10.12 has no git tag — needs retroactive tagging"]
+> - [e.g. "README top section has no link to the v2027.1.1 release notes"]
+> - [e.g. "v2027.1.0 has no git tag — needs retroactive tagging"]
 >
 > Current version: [version or "none found"]
 > Version for this build: [computed per item 4]
@@ -166,7 +166,7 @@ Execution (merge, tag, publish) happens in Gate 6.
 
    > 📝 **PR created — review before shipping:**
    >
-   > **v2026.10.19**
+   > **v2027.1.1**
    > - [change 1 from this session]
    > - [change 2 from this session]
    >

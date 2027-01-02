@@ -238,7 +238,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             "$artifact" \
             --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            --latest
 
       - name: Verify release has artifact
         shell: bash

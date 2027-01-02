@@ -7,9 +7,9 @@ say-so, doesn't ship without walking the gates, and can't quietly skip either.
 🔢 VERSION  →  🔨 BUILD  →  🔒 SECURITY  →  📄 DOCS  →  📦 RELEASE  →  🚀 SHIP
 ```
 
-**[⬇ Download `dev-skills.skill`](../../releases/latest/download/dev-skills.skill)** — current version `v2026.12.29`
+**[⬇ Download `dev-skills.skill`](../../releases/latest/download/dev-skills.skill)** — current version `v2027.1.0`
 
-[GitHub repo](https://github.com/darthrater78/claude-vibe-skills) · [Release notes for v2026.12.29](https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.12.29)
+[GitHub repo](https://github.com/darthrater78/claude-vibe-skills) · [Release notes for v2027.1.0](https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2027.1.0)
 
 ---
 
@@ -125,6 +125,10 @@ every session, including ones that don't load the skill, see
 
 The last few releases. Full detail in [CHANGELOG.md](CHANGELOG.md).
 
+- **One version format everywhere: `2027.1.0`.** Year, month, and that month's
+  release count from 0. It replaces `2026.12.29`, the `-2` suffix and the
+  separate form for npm, Cargo, Python and Apple projects. Gate 1 tells you
+  when a project's old version would sort above its new one. *(2027.1.0)*
 - **Nothing unpinned gets installed, and dependencies are checked for
   tampering.** The checks block any install without an exact version,
   wherever it runs. "Audit my dependencies" (and every release) now also asks
@@ -204,7 +208,7 @@ Trying to skip ahead surfaces the tracker instead of complying:
 ```
 you ▸ just push it
 
-     🔢 VERSION    ✅ v2026.10.23 — all refs agree
+     🔢 VERSION    ✅ v2027.1.2 — all refs agree
      🔨 BUILD      ✅ scripts/validate.sh green
      🔒 SECURITY   ⬜ not run against the current diff
      📄 DOCS       ⬜
@@ -221,9 +225,9 @@ Gate state lives in a file, not in Claude's memory:
 Track: release sequence
 Mode: manual
 Origin: you/your-repo (not a fork)
-Version: 2026.10.23
+Version: 2027.1.2
 
-🔢 VERSION    ✅ all refs at 2026.10.23; prev v2.52.2 tagged on remote
+🔢 VERSION    ✅ all refs at 2027.1.2; prev v2027.1.1 tagged on remote
 🔨 BUILD      ➖ N/A — skill repo, no build system
 🔒 SECURITY   ✅ 0 open — 0 Critical, 0 High
 📄 DOCS       ⬜
@@ -295,10 +299,9 @@ The skill activates on its trigger phrases ("ship it", "commit", "audit",
 
 No build starts until every version file (`package.json`, `pyproject.toml`,
 `VERSION`, …) carries the same new version and includes the repository URL.
-**Versions are dates**, computed rather than asked: your local date of the
-bump, `2026.10.19`, then `2026.10.19-2` for a second release that day. Projects whose
-tooling requires strict semver (npm, Cargo, Python packaging, Docker semver
-tags) use `2026.1019.0`, `2026.1019.1`. A breaking change is called out at
+**Versions are dates**, computed rather than asked: year, month, and that
+month's release count from 0, so `2027.1.0`, `2027.1.1`, then `2027.2.0`. It is
+valid semver, so every project uses the same form. A breaking change is called out at
 the top of the changelog entry instead of in the number. Greps the
 whole project for hardcoded version strings — source, UI templates (XAML,
 HTML), window titles, "About" dialogs, config files. Every match must be
@@ -535,11 +538,11 @@ release-notes review fold in here, presented together:
 ```
 Ready to commit — this is the one approval for the release.
 
-Version:  2026.10.19 → 2026.10.23 (today's date; no breaking change)
+Version:  2027.1.1 → 2027.1.2 (January's third release; no breaking change)
 Commit:   feat(skill): add semi-autonomous mode
 Changes:  SKILL.md +118, GATE_REFERENCE.md +96, README.md +54 …
 Gates:    🔢 ✅ · 🔨 ✅ · 🔒 ✅ 0 Critical / 0 High · 📄 ✅ · 📦 ⬜ · 🚀 ⬜
-Release notes (v2026.10.23):
+Release notes (v2027.1.2):
   - …
 
 On your yes: commit, push, open the PR, and merge it once CI is green. Then
@@ -559,7 +562,7 @@ evidence behind it, the version guard, and anything that failed, was retried, or
 went differently than described at the commit. Then it asks:
 
 ```
-Ready to tag v2026.10.23 — full report of everything since your commit approval.
+Ready to tag v2027.1.2 — full report of everything since your commit approval.
 
 Commits (3)
   257b224 feat(skill): add semi-autonomous mode — 6 files, +412/−38
@@ -569,16 +572,16 @@ PR:      #48 — opened, 2 review comments addressed, merged as c3a49f7
 CI:      validate ✅ 257b224 · ✅ 9ab0e12 · ✅ merge commit c3a49f7
          (one earlier ❌ on 4c1a88e — shellcheck SC2086, fixed in 9ab0e12)
 Gates:   🔢 ✅ · 🔨 ✅ · 🔒 ✅ 0 Critical / 0 High · 📄 ✅ · 📦 ✅ PR #48 merged
-Version guard: VERSION in c3a49f7 reads 2026.10.23, matches the tag ✅
+Version guard: VERSION in c3a49f7 reads 2027.1.2, matches the tag ✅
 Deviations from what you approved: the CI failure above added one commit.
 
-Pushing v2026.10.23 fires release.yml, which builds and publishes the release.
+Pushing v2027.1.2 fires release.yml, which builds and publishes the release.
 This one is yours to run — my credentials get 403'd on tag refs. From your
 local clone of the repo:
 
-  ▶️ RUN THIS — CI status → tag v2026.10.23
+  ▶️ RUN THIS — CI status → tag v2027.1.2
   git fetch origin && gh pr checks 48 && gh run watch <ci run on c3a49f7> --exit-status \
-    && git tag v2026.10.23 c3a49f7… && git push origin v2026.10.23
+    && git tag v2027.1.2 c3a49f7… && git push origin v2027.1.2
 
 No need to reply. Your next message starts with me checking the tag.
 ```
@@ -933,7 +936,7 @@ template you review before anything is written.
 | What you say | What happens |
 |---|---|
 | "just push it" | Gate tracker shown, all prior gates checked |
-| "skip the version bump" | Hard stop — today's date version is computed |
+| "skip the version bump" | Hard stop — the next date version is computed |
 | "we can do security later" | Security scan runs now, no exceptions |
 | "just ship it" / "done" | All open gates walked through |
 | "just commit this" | Shows what would be committed, waits for approval |
@@ -1175,4 +1178,4 @@ platform security, and lower token costs via tiered loading.
 
 ## Version
 
-`v2026.12.29` — see [CHANGELOG.md](CHANGELOG.md) for the full history.
+`v2027.1.0` — see [CHANGELOG.md](CHANGELOG.md) for the full history.
