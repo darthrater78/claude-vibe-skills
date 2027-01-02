@@ -63,11 +63,11 @@ third becomes the pre-tag report below.
 
 > **Ready to commit — this is the one approval for the release.**
 >
-> **Version:** 2026.10.19 → 2026.10.23 (today's date; no breaking change)
+> **Version:** 2027.1.1 → 2027.1.2 (January's third release; no breaking change)
 > **Commit:** `feat(skill): add semi-autonomous mode`
 > **Changes:** [files, line counts, what each does]
 > **Gates:** 🔢 ✅ · 🔨 ✅ · 🔒 ✅ 0 Critical / 0 High · 📄 ✅ · 📦 ⬜ · 🚀 ⬜
-> **Release notes (v2026.10.23):**
+> **Release notes (v2027.1.2):**
 > - [entry]
 > - [entry]
 >
@@ -112,7 +112,7 @@ by Claude's own tag push, which the checks ask the user to allow
 Gate 6 step 2's merge confirmation and the version guard first, then report and
 hand over the block:
 
-> **Ready to tag v2026.10.23 — full report of everything since your commit
+> **Ready to tag v2027.1.2 — full report of everything since your commit
 > approval.**
 >
 > **Commits** (3)
@@ -125,34 +125,34 @@ hand over the block:
 > **CI:** `validate` ✅ on 257b224 · ✅ on 9ab0e12 · ✅ on merge commit c3a49f7
 >   (one earlier ❌ on 4c1a88e — shellcheck SC2086, fixed in 9ab0e12)
 >
-> 🔢 VERSION   ✅ all refs 2026.10.23, v2026.10.19 tagged on remote
+> 🔢 VERSION   ✅ all refs 2027.1.2, v2027.1.1 tagged on remote
 > 🔨 BUILD     ✅ validate.sh green, bundle rebuilt
 > 🔒 SECURITY  ✅ 0 open — 0 Critical, 0 High
 > 📄 DOCS      ✅ CHANGELOG + README
 > 📦 RELEASE   ✅ PR #48 merged
 > 🚀 SHIP      ⏳ waiting for your tag push
 >
-> **Version guard:** `VERSION` in merged commit c3a49f7 reads `2026.10.23`, matches
+> **Version guard:** `VERSION` in merged commit c3a49f7 reads `2027.1.2`, matches
 >   the tag about to be created ✅
 > **Deviations from what you approved:** the CI failure above added one commit
 >   that was not in the original diff; nothing else changed.
 >
-> **What the tag does:** pushing `v2026.10.23` fires `.github/workflows/release.yml`,
+> **What the tag does:** pushing `v2027.1.2` fires `.github/workflows/release.yml`,
 > which builds the bundle and publishes the GitHub release with the notes you
 > approved.
 >
 > **This one is yours to run** — my credentials get `403`'d on tag refs. From
 > your local clone of the repo:
 >
-> ### ▶️ RUN THIS — CI status → tag v2026.10.23 · in your clone of the repo
+> ### ▶️ RUN THIS — CI status → tag v2027.1.2 · in your clone of the repo
 > ```bash
-> # ════════ ▶️ START: CI status → tag v2026.10.23 ════════
+> # ════════ ▶️ START: CI status → tag v2027.1.2 ════════
 > n=48 && sha=c3a49f7e2b…full-sha && git fetch origin \
 >   && gh pr checks "$n" \
 >   && gh run watch "$(gh run list --commit "$sha" --workflow validate.yml --json databaseId -q '.[0].databaseId')" --exit-status \
->   && git tag v2026.10.23 "$sha" && git push origin v2026.10.23 \
+>   && git tag v2027.1.2 "$sha" && git push origin v2027.1.2 \
 >   && git push origin --delete feature/x \
->   && echo "✅ DONE: v2026.10.23 tagged" || echo "❌ STOPPED: scroll up for the error"
+>   && echo "✅ DONE: v2027.1.2 tagged" || echo "❌ STOPPED: scroll up for the error"
 > # ════════ ⏹️ END ════════
 > ```
 > ### ⏹️ END — nothing else to run
@@ -243,7 +243,7 @@ performs before `git tag`: read the version out of the merged commit, compare it
 to the tag being created, and stop if they differ.
 
 **Pre-release tags are handed over the same way.** A dev, alpha, beta, or rc
-tag (`v2026.10.19-dev.1` — `WORKFLOW_DEVRELEASE.md`) is a tag push, so
+tag (`v2027.1.1-dev.1` — `WORKFLOW_DEVRELEASE.md`) is a tag push, so
 both modes hand it to the user, with the pre-tag report above it in this one.
 What it is *not* is a shortcut around the track rules: a pre-release tag still publishes an artifact,
 so it is a release sequence with all six gates, not a work commit. The one thing

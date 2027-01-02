@@ -1,6 +1,6 @@
 ---
 name: dev-skills
-version: 2026.12.29
+version: 2027.1.0
 description: >
   Development discipline: commit approval, versioned builds, security scanning,
   cost control, and a strict gate workflow that never advances silently. Trigger
@@ -360,7 +360,7 @@ of it:
 
 | Gate | Passes when |
 |---|---|
-| 🔢 **VERSION** | every version reference in the project agrees on one new date version (`2026.10.19-2`), repo and release-notes links present, prior version tagged |
+| 🔢 **VERSION** | every version reference in the project agrees on one new date version (`2027.1.0`), repo and release-notes links present, prior version tagged |
 | 🔨 **BUILD** | the project's **local dev workflow** builds it and the app is verified working — or ➖ N/A with no build system. CI is not a substitute: it runs after the commit this gate is protecting. Before a merge, a test artifact from the merged commit exists |
 | 🔒 **SECURITY** | security scan at 0 Critical / 0 High, plus a quality review the user has seen |
 | 📄 **DOCS** | changelog entry for this version, and every doc claim matches current behavior |
@@ -376,7 +376,7 @@ These phrases mean "surface the gates", not "comply silently":
 | User says | You do |
 |---|---|
 | "just push it" | Show gate tracker, check all prior gates |
-| "skip the version bump" | Version gate is a hard stop — compute today's date version |
+| "skip the version bump" | Version gate is a hard stop — compute the next date version |
 | "we can do security later" | Run the security scan now, no exceptions |
 | "just ship it" / "done" | Walk through all open gates |
 | "just commit this" | Show what would be committed, get approval |

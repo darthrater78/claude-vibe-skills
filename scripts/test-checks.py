@@ -687,6 +687,26 @@ CASES = [
         {"VERSION": "2026.10.19-2\n"}), "allow"),
     ("A4 push to master with a same-day date version -dev", lambda: bash_files("git push origin master",
         {"VERSION": "2026.10.19-2-dev.1\n"}), "deny"),
+    # Help output is a read; `--help` as another flag's value, or behind a variable, is not.
+    *[(f"A4 help ok: {c}", lambda c=c: bash(c, gates=GATES_NONE), "allow")
+      for c in ("gh release create --help", "gh pr merge -h", "gh release create --help | grep -A2 latest",
+                "gh release create --help 2>&1 | head", "glab mr merge --help", "tea releases create --help",
+                "gt pr create --help")],
+    *[(f"A4 not help: {c}", lambda c=c: bash(c, gates=GATES_NONE), "deny")
+      for c in ("gh release create v1.2.0 --notes --help", "gh release create v1.2.0 --title -h",
+                "gh release create $X --help", 'gh release create "$X" --help', "gh release create `cat x` --help",
+                "gh release create -- --help", "gh pr merge 5 --body --help", "glab mr merge 5 -m --help",
+                "gh release create --help; gh release create v1.2.0", "gh release create --help && gh pr merge 5")],
+    # YYYY.M.N, and the forms earlier releases used.
+    *[(f"A4 push to master with VERSION {v} ok", lambda v=v: bash_files("git push origin master", {"VERSION": v + "\n"}), "allow")
+      for v in ("2027.1.0", "2027.1.10", "2026.12.29", "2027.101.0")],
+    *[(f"A4 push to master with {f} {v}", lambda f=f, t=t: bash_files("git push origin master", {f: t}), "deny")
+      for v in ("2027.1.0-dev.1", "2027.1.10-rc.1", "2027.101.0-dev.1")
+      for f, t in (("VERSION", v + "\n"), ("package.json", '{"version": "%s"}\n' % v), ("CHANGELOG.md", f"## [{v}] — 2027-01-02\n"))],
+    *[(f"A6 push tag {v}", lambda v=v: bash(f"git push origin {v}"), "deny")
+      for v in ("v2027.1.0", "2027.1.10", "v2027.1.0-dev.1", "v2026.12.29", "v2026.10.19-2", "v2027.101.0")],
+    *[(f"A13 npm install x@{v} ok", lambda v=v: bash(f"npm install x@{v}"), "allow")
+      for v in ("2027.1.0", "2027.1.10", "2027.1.0-dev.1")],
     ("A4 gh pr merge with package.json -rc", lambda: bash_files("gh pr merge 5 --merge",
         {"package.json": '{\n  "name": "x",\n  "version": "2.0.0-rc.1"\n}\n'}), "deny"),
     ("A4 merge with pyproject .dev", lambda: bash_files("gh pr merge 5 --squash",
@@ -1452,8 +1472,36 @@ def audit_order_fails() -> list[str]:
     return [] if got == expect else [f"audit checklist order: want {expect}, got {got}"]
 
 
+def untagged_probe_fails() -> list[str]:
+    """SESSION_START.md's own `untagged` line, run against a remote with every version form."""
+    if os.name == "nt":
+        return []  # a bare `bash` there can be WSL's
+    text = open(os.path.join(os.path.dirname(SKILL_MD), "SESSION_START.md"), encoding="utf-8").read()
+    probe = next(line for line in text.splitlines() if line.startswith("p untagged "))
+    versions = ["2027.1.10", "2027.1.0", "2027.101.0", "2026.12.29", "2026.12.19-2", "2.52.2"]
+    fails = []
+    with tempfile.TemporaryDirectory() as d:
+        def git(*a: str) -> None:
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *a], cwd=d, check=True,
+                           capture_output=True)
+        git("init", "-q")
+        git("commit", "-q", "--allow-empty", "-m", "x")
+        git("remote", "add", "origin", d)
+        with open(os.path.join(d, "CHANGELOG.md"), "w", encoding="utf-8") as f:
+            f.writelines(f"## [{v}] — 2027-01-02\n\n" for v in versions)
+        git("tag", "v2027.1.0-dev.1")  # a pre-release tag doesn't count as the release
+        for tagged, want in ((versions[2:], versions[:2]), (versions[:2], [])):
+            for v in tagged:
+                git("tag", "v" + v)
+            got = subprocess.run(["bash", "-c", 'p() { shift; "$@"; }\n' + probe], cwd=d, capture_output=True,
+                                 text=True).stdout.split()
+            if got != want:
+                fails.append(f"untagged probe: want {want}, got {got}")
+    return fails
+
+
 def main() -> None:
-    sev_fails = b8_severity_fails() + reference_scale_fails() + audit_order_fails()
+    sev_fails = untagged_probe_fails() + b8_severity_fails() + reference_scale_fails() + audit_order_fails()
     for msg in sev_fails:
         print(f"FAIL {msg}")
     fails = 1 if sev_fails else 0

@@ -336,15 +336,15 @@ jobs:
           APK_PATH: ${{ steps.apk.outputs.path }}
         run: |
           set -euo pipefail
-          prerelease_flag=""
+          release_flag="--latest"
           case "$GITHUB_REF_NAME" in
-            *-dev.*|*-alpha.*|*-beta.*|*-rc.*) prerelease_flag="--prerelease" ;;
+            *-dev.*|*-alpha.*|*-beta.*|*-rc.*) release_flag="--prerelease" ;;
           esac
           gh release create "$GITHUB_REF_NAME" \
             "$APK_PATH" \
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md \
-            $prerelease_flag
+            $release_flag
 
       - name: Verify release has APK
         env:

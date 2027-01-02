@@ -89,9 +89,6 @@ A signed, notarized, stapled artifact MUST be attached to every release.
 role), `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID`. Put them in a `release`
 environment with a required reviewer where the plan allows it.
 
-**Version:** `CFBundleShortVersionString` accepts only integers, so a macOS app
-uses the strict-semver form `YYYY.MMDD.N` (`RELEASE_GATES.md`, Gate 1).
-
 ```yaml
 name: Release
 
@@ -294,7 +291,8 @@ jobs:
           set -euo pipefail
           gh release create "$GITHUB_REF_NAME" "$DMG" \
             --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            --latest
 
       - name: Verify release has artifact
         env:

@@ -118,7 +118,7 @@ immediately:
 git repo in the project (it checks the skill's own upstream).
 
 1. **Installed version** — the `version:` field in this skill's own
-   `SKILL.md` frontmatter (e.g. `2026.10.19`).
+   `SKILL.md` frontmatter (e.g. `2027.1.1`).
 2. **Latest published version** — `skill_latest` from the probe, read from the
    upstream remote (never a cached clone, never a number from memory). On
    `ERROR`, say once in the banner "⚠️ version check skipped — no network
@@ -299,7 +299,7 @@ for it or it needs something the probe does not read.
 
    Every version with a changelog entry and no tag is an unfinished Gate 6:
 
-   > ⚠️ **Unfinished release detected.** v2026.10.12 and v2026.10.19 are in `CHANGELOG.md`
+   > ⚠️ **Unfinished release detected.** v2027.1.0 and v2027.1.1 are in `CHANGELOG.md`
    > and on the default branch, but neither is tagged on the remote — Gate 6
    > never completed for them, so no release was published.
    >
@@ -399,10 +399,10 @@ Origin: owner/repo (not a fork)
 Start: 1a2b3c4
 Scope: user 2026-09-07: "add CSV export, nothing else"
 Standards: at-rest ✅ SQLite via SQLCipher · TOTP ✅ · 30-day trust ✅ · rescue ✅ · Apprise ➖ declined · compose ✅ · design ✅ DESIGN.md
-Version: 2026.10.19
+Version: 2027.1.1
 Updated: 2026-09-07
 
-🔢 VERSION    ✅ all refs at 2026.10.19
+🔢 VERSION    ✅ all refs at 2027.1.1
 🔨 BUILD      ➖ N/A — skill repo, no build system
 🔒 SECURITY   ✅ 0 open — 0 Critical, 0 High
 📄 DOCS       ⬜
@@ -421,7 +421,7 @@ write. Long write-ups belong in the commit message or `CHANGELOG.md`.
 Then show the gate tracker:
 
 ```
-Dev Skills v2026.12.29 active.
+Dev Skills v2027.1.0 active.
 
 Repo: <repo-name> | Branch: <current-branch> | Remote: <origin url or "NOT SET">
 Origin: <✅ fork of <parent> / ✅ not a fork / 🚫 points at upstream — fixing first>
@@ -456,7 +456,7 @@ All work on branches — merge to default branch via PR only.
 skill was not repackaged after a bump: tell the user.
 
 **Release notes for this version:**
-https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2026.12.29
+https://github.com/darthrater78/claude-vibe-skills/releases/tag/v2027.1.0
 **Updates** (only when the version check above was skipped):
 https://github.com/darthrater78/claude-vibe-skills/releases
 

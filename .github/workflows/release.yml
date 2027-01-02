@@ -113,7 +113,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             skills/dev-skills.skill \
             --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md
+            --notes-file release-notes.md \
+            --latest
 
       - name: Verify the release has its asset
         env:
